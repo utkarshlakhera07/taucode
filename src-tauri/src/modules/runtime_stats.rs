@@ -7,7 +7,7 @@ use crate::modules::lsp::rss::rss_bytes;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 const MAX_SCAN_ENTRIES: usize = 20_000;
 const MAX_SCAN_DEPTH: usize = 6;
@@ -34,6 +34,8 @@ pub struct RuntimeStats {
     pub system_total_bytes: Option<u64>,
     pub system_available_bytes: Option<u64>,
     pub system_memory_load_pct: Option<u32>,
+    pub browser_open: bool,
+    pub companion_running: bool,
     pub local_usage: LocalUsageSummary,
 }
 
@@ -305,11 +307,18 @@ fn find_local_usage_summary() -> LocalUsageSummary {
     LocalUsageSummary::default()
 }
 
-#[tauri::command]
-pub async fn get_runtime_stats(
+pub async fn collect_runtime_stats(app: &AppHandle) -> Result<RuntimeStats, String> {
+    let backend_state = app.state::<BackendProcess>();
+    collect_runtime_stats_with_state(app, backend_state).await
+}
+
+async fn collect_runtime_stats_with_state(
+    app: &AppHandle,
     backend_state: State<'_, BackendProcess>,
 ) -> Result<RuntimeStats, String> {
     let app_pid = std::process::id();
+    let browser_open = crate::modules::browser::is_browser_open(app);
+    let companion_running = crate::modules::companion_server::is_companion_running(app);
 
     let (backend_pid, backend_workspace) = {
         let mut lock = backend_state
@@ -345,6 +354,8 @@ pub async fn get_runtime_stats(
             system_total_bytes: sys_mem.total_bytes,
             system_available_bytes: sys_mem.available_bytes,
             system_memory_load_pct: sys_mem.load_pct,
+            browser_open,
+            companion_running,
             local_usage,
         }
     })
@@ -352,6 +363,35 @@ pub async fn get_runtime_stats(
     .map_err(|e| format!("Failed to collect runtime stats: {e}"))?;
 
     Ok(stats)
+}
+
+#[tauri::command]
+pub async fn get_runtime_stats(
+    app: AppHandle,
+    backend_state: State<'_, BackendProcess>,
+) -> Result<RuntimeStats, String> {
+    collect_runtime_stats_with_state(&app, backend_state).await
+}
+
+/// Creates or removes `app_data_dir()/low-gpu.flag` so `main.rs` applies
+/// software/low-GPU WebView2 flags on next launch (Windows / Intel HD 5000).
+#[tauri::command]
+pub fn set_low_gpu_flag(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to resolve app_data_dir: {e}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Failed to create app_data_dir: {e}"))?;
+    let flag_path = dir.join("low-gpu.flag");
+    if enabled {
+        std::fs::write(&flag_path, b"1")
+            .map_err(|e| format!("Failed to write low-gpu.flag: {e}"))?;
+    } else if flag_path.exists() {
+        std::fs::remove_file(&flag_path)
+            .map_err(|e| format!("Failed to remove low-gpu.flag: {e}"))?;
+    }
+    Ok(enabled)
 }
 
 #[cfg(test)]

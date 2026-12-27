@@ -24,10 +24,21 @@ import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { ThemePref } from "@/modules/settings/store";
 import {
+  CODE_FONT_PRESETS,
+  UI_FONT_PRESETS,
+  applyUiFont,
+  resolveCodeFontFamily,
+} from "@/lib/fonts";
+import {
   setAutostart,
   setAutoUpdateOnLaunch,
+  setBackendAutoSleepMinutes,
+  setChatFontSize,
+  setCodeFontId,
   setDefaultWorkspaceEnv,
   setExplorerGitDecorations,
+  setLowGpuMode,
+  setLowRamMode,
   setRestoreWindowState,
   setShowHidden,
   setTerminalCursorBlink,
@@ -38,6 +49,7 @@ import {
   setTerminalScrollback,
   setTerminalShell,
   setTerminalWebglEnabled,
+  setUiFontId,
   setZoomLevel,
   TERMINAL_FONT_SIZES,
   TERMINAL_SCROLLBACK_PRESETS,
@@ -651,6 +663,123 @@ export function GeneralSection() {
         </div>
       </div>
 
+      <AeroCodePerformanceSection />
+
+    </div>
+  );
+}
+
+function AeroCodePerformanceSection() {
+  const uiFontId = usePreferencesStore((s) => s.uiFontId);
+  const codeFontId = usePreferencesStore((s) => s.codeFontId);
+  const chatFontSize = usePreferencesStore((s) => s.chatFontSize);
+  const lowRamMode = usePreferencesStore((s) => s.lowRamMode);
+  const lowGpuMode = usePreferencesStore((s) => s.lowGpuMode);
+  const backendAutoSleepMinutes = usePreferencesStore(
+    (s) => s.backendAutoSleepMinutes,
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Label>AeroCode Typography &amp; Low-RAM / Low-Heat</Label>
+      <SettingRow
+        title="UI Font (7 presets)"
+        description="Applied to IDE chrome and Antigravity chat text."
+      >
+        <Select
+          value={uiFontId}
+          onValueChange={(v) => {
+            applyUiFont(v);
+            void setUiFontId(v);
+          }}
+        >
+          <SelectTrigger size="sm" className="h-8 w-44 text-[12px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {UI_FONT_PRESETS.map((f) => (
+              <SelectItem key={f.id} value={f.id} className="text-[12px]">
+                {f.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingRow>
+      <SettingRow
+        title="Code Font (7 presets)"
+        description="Applied to code editor and integrated terminal."
+      >
+        <Select
+          value={codeFontId}
+          onValueChange={(v) => {
+            resolveCodeFontFamily(v);
+            void setCodeFontId(v);
+          }}
+        >
+          <SelectTrigger size="sm" className="h-8 w-44 text-[12px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CODE_FONT_PRESETS.map((f) => (
+              <SelectItem key={f.id} value={f.id} className="text-[12px]">
+                {f.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingRow>
+      <SettingRow
+        title={`Chat Font Size (${chatFontSize} px)`}
+        description="Adjust Antigravity chat text readability (12–20 px)."
+      >
+        <div className="w-40">
+          <Slider
+            min={12}
+            max={20}
+            step={1}
+            value={[chatFontSize]}
+            onValueChange={([v]) => {
+              if (typeof v === "number") void setChatFontSize(v);
+            }}
+          />
+        </div>
+      </SettingRow>
+      <SettingRow
+        title="Low-RAM &amp; Low-Heat Mode"
+        description="Recommended for 4 GB laptops &amp; MacBook Pro 2019 (DOM terminal, capped scrollback, gentler polling)."
+      >
+        <Switch
+          checked={lowRamMode}
+          onCheckedChange={(v) => void setLowRamMode(v)}
+        />
+      </SettingRow>
+      <SettingRow
+        title="Low-GPU Compatibility Flag"
+        description="Writes low-gpu.flag to reduce GPU heat and avoid Intel HD 5000 glitches (takes effect on next restart)."
+      >
+        <Switch
+          checked={lowGpuMode}
+          onCheckedChange={(v) => {
+            void setLowGpuMode(v);
+            void invoke("set_low_gpu_flag", { enabled: v }).catch(() => {});
+          }}
+        />
+      </SettingRow>
+      <SettingRow
+        title="Backend Auto-Sleep (minutes)"
+        description="Stop Antigravity backend after idle minutes (0 = never) to free ~350–400 MB RAM."
+      >
+        <input
+          type="number"
+          min={0}
+          max={240}
+          value={backendAutoSleepMinutes}
+          onChange={(e) =>
+            void setBackendAutoSleepMinutes(Number(e.target.value))
+          }
+          className="h-8 w-20 rounded-md border border-border bg-background px-2.5 text-right text-[12px] tabular-nums outline-none"
+        />
+      </SettingRow>
     </div>
   );
 }

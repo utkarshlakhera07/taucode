@@ -43,23 +43,38 @@ jobs:
       - name: Type-check frontend
         run: pnpm check-types
 
-      - name: Run Rust unit tests (runtime_stats)
-        run: cargo test --manifest-path src-tauri/Cargo.toml runtime_stats
+      - name: Run frontend unit tests
+        run: pnpm test
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Intel Mac app (.dmg + .app, macOS 12+)
         shell: bash
-        run: pnpm tauri build --target x86_64-apple-darwin --bundles dmg,app --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"minimumSystemVersion":"12.0"}}}'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            pnpm tauri build --target x86_64-apple-darwin --bundles dmg,app --config '{"bundle":{"macOS":{"minimumSystemVersion":"12.0"}}}'
+          else
+            pnpm tauri build --target x86_64-apple-darwin --bundles dmg,app --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"minimumSystemVersion":"12.0"}}}'
+          fi
 
       - name: Package .dmg and zipped .app
         shell: bash
         run: |
           mkdir -p dist-macos-intel
           cp src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg dist-macos-intel/
+          for app_path in src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app; do
+            app_name="$(basename "$app_path" .app)"
+            ditto -c -k --sequesterRsrc --keepParent "$app_path" "dist-macos-intel/${app_name}-x86_64.app.zip"
+          done
           ls -lh dist-macos-intel/
 
-      - name: Upload Intel Mac installer
+      - name: Upload Intel Mac installers
         uses: actions/upload-artifact@v4
         with:
-          name: taucode-macos-intel-dmg
-          path: dist-macos-intel/*.dmg
+          name: aerocode-macos-intel-installers
+          path: dist-macos-intel/*
           if-no-files-found: error

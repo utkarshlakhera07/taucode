@@ -16,9 +16,13 @@ import {
   Cancel01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { applyUiFont } from "@/lib/fonts";
+import { useZoom } from "@/lib/useZoom";
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import { useTheme } from "@/modules/theme";
 import { useTranslation } from "@/modules/i18n";
 import type { WorkspaceEnv } from "@/modules/workspace";
+import { openAntigravityTabHook, openArtifactInSidePanel } from "./store";
 
 interface Props {
   workspaceRoot?: string | null;
@@ -38,6 +42,32 @@ interface Props {
   onRunInTerminal?: (command: string, cwd?: string, title?: string, autoClose?: boolean) => void;
   onCloseTerminal?: (filter?: { tabId?: number; title?: string; last?: boolean; all?: boolean }) => void;
 }
+
+// Module-level deduplication for external URL opens (prevents 3+ duplicate tabs on OAuth Sign-In).
+const RECENT_EXTERNAL_URLS = new Map<string, number>();
+const EXTERNAL_URL_DEDUPE_MS = 5000;
+
+function openExternalUrlOnce(rawUrl: string, onOpen?: (u: string) => void): boolean {
+  const key = rawUrl.trim();
+  const now = Date.now();
+  const last = RECENT_EXTERNAL_URLS.get(key) ?? 0;
+  if (now - last < EXTERNAL_URL_DEDUPE_MS) {
+    return false;
+  }
+  RECENT_EXTERNAL_URLS.set(key, now);
+  if (RECENT_EXTERNAL_URLS.size > 50) {
+    for (const [k, ts] of RECENT_EXTERNAL_URLS) {
+      if (now - ts > EXTERNAL_URL_DEDUPE_MS * 2) RECENT_EXTERNAL_URLS.delete(k);
+    }
+  }
+  onOpen?.(key);
+  return true;
+}
+
+const TRUSTED_AGY_ORIGINS = new Set([
+  "http://127.0.0.1:8085",
+  "http://localhost:8085",
+]);
 
 interface AntigravityResolvedPath {
   path: string;
@@ -310,6 +340,42 @@ function AntigravityPaneComponent({
     targetRouteRef.current = targetRoute;
   }, [targetRoute]);
 
+  const { zoomIn, zoomOut, zoomReset } = useZoom();
+  const zoomActionsRef = useRef({ zoomIn, zoomOut, zoomReset });
+  zoomActionsRef.current = { zoomIn, zoomOut, zoomReset };
+
+  const chatFontSize = usePreferencesStore((s) => s.chatFontSize);
+  const uiFontId = usePreferencesStore((s) => s.uiFontId);
+
+  const pushShellConfig = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      const uiFontFamily = applyUiFont(uiFontId);
+      win.postMessage(
+        {
+          channel: "aerocode-shell",
+          type: "config",
+          chatFontSize,
+          uiFontFamily,
+        },
+        "*",
+      );
+    } catch {}
+  }, [chatFontSize, uiFontId]);
+
+  useEffect(() => {
+    if (iframeLoaded) {
+      pushShellConfig();
+    }
+  }, [iframeLoaded, pushShellConfig]);
+
+  useEffect(() => {
+    if (variant === "tab" && !targetRoute) {
+      openAntigravityTabHook();
+    }
+  }, [variant, targetRoute]);
+
   const onOpenSettingsRef = useRef(onOpenSettings);
   useEffect(() => {
     onOpenSettingsRef.current = onOpenSettings;
@@ -477,14 +543,28 @@ function AntigravityPaneComponent({
       }
 
       const data = ev.data;
-      // Isola i messaggi: non scartare le chiamate RPC di Antigravity
-      if (iframeRef.current?.contentWindow && ev.source !== iframeRef.current.contentWindow) {
-        const isAgyRpc = data && typeof data === "object" && data.channel === "agy-ext-extension-api";
-        if (!isAgyRpc) {
-          return;
-        }
+      // Strict isolation: only accept messages from THIS pane's own iframe and trusted local proxy origin.
+      const ownWin = iframeRef.current?.contentWindow;
+      if (!ownWin || ev.source !== ownWin) {
+        return;
+      }
+      if (ev.origin && !TRUSTED_AGY_ORIGINS.has(ev.origin)) {
+        return;
       }
       if (data && typeof data === "object") {
+        // AeroCode zoom bridge forwarded strictly from local Antigravity proxy origin
+        if (data.channel === "aerocode-shell" && data.type === "zoom") {
+          if (
+            ev.origin === "http://127.0.0.1:8085" ||
+            ev.origin === "http://localhost:8085"
+          ) {
+            const action = String(data.action || "");
+            if (action === "in") zoomActionsRef.current.zoomIn();
+            else if (action === "out") zoomActionsRef.current.zoomOut();
+            else if (action === "reset") zoomActionsRef.current.zoomReset();
+          }
+          return;
+        }
         // Gestione RPC per Antigravity Extension API
         if (
           data.type === "postmessage-rpc" &&
@@ -595,12 +675,20 @@ function AntigravityPaneComponent({
                       },
                     );
                     if (resolved?.path) {
-                      onOpenFileRef.current?.(
-                        resolved.path,
-                        true,
-                        resolved.line ?? undefined,
-                        resolved.title || undefined,
-                      );
+                      if (resolved.is_markdown) {
+                        openArtifactInSidePanel({
+                          path: resolved.path,
+                          line: resolved.line ?? undefined,
+                          title: resolved.title || undefined,
+                        });
+                      } else {
+                        onOpenFileRef.current?.(
+                          resolved.path,
+                          true,
+                          resolved.line ?? undefined,
+                          resolved.title || undefined,
+                        );
+                      }
                     }
                   } catch (err) {
                     console.warn("[Antigravity RPC] Errore risoluzione openUrl:", err);
@@ -610,16 +698,23 @@ function AntigravityPaneComponent({
                     onOpenFileRef.current?.(fallbackClean, true);
                   }
                 })();
-              } else {
-                if (showDebugRef.current) {
-                  addLog("info", `Apertura URL nel browser predefinito: ${rawUrl}`);
-                }
-                void openUrl(rawUrl).catch((err) => {
-                  console.error("[Antigravity RPC] Errore apertura URL esterno:", err);
+              } else if (/^https?:\/\//i.test(rawUrl.trim())) {
+                const opened = openExternalUrlOnce(rawUrl, (safeUrl) => {
                   if (showDebugRef.current) {
-                    addLog("error", `Errore apertura URL esterno: ${String(err)}`);
+                    addLog("info", `Opening URL in system browser: ${safeUrl}`);
                   }
+                  void openUrl(safeUrl).catch((err) => {
+                    console.error("[Antigravity RPC] openUrl error:", err);
+                    if (showDebugRef.current) {
+                      addLog("error", `openUrl error: ${String(err)}`);
+                    }
+                  });
                 });
+                if (!opened && showDebugRef.current) {
+                  addLog("info", `Deduplicated duplicate openUrl: ${rawUrl}`);
+                }
+              } else if (showDebugRef.current) {
+                addLog("warn", `Blocked unsafe URL scheme in openUrl RPC: ${rawUrl}`);
               }
             }
             replyPayload = { success: true };
@@ -669,12 +764,23 @@ function AntigravityPaneComponent({
                     },
                   );
                   if (resolved?.path) {
-                    onOpenFileRef.current?.(
-                      resolved.path,
-                      true,
-                      resolved.line ?? line,
-                      customTitle || resolved.title || undefined,
-                    );
+                    if (
+                      lowerRpc.includes("openartifact") ||
+                      resolved.is_markdown
+                    ) {
+                      openArtifactInSidePanel({
+                        path: resolved.path,
+                        line: resolved.line ?? line,
+                        title: customTitle || resolved.title || undefined,
+                      });
+                    } else {
+                      onOpenFileRef.current?.(
+                        resolved.path,
+                        true,
+                        resolved.line ?? line,
+                        customTitle || resolved.title || undefined,
+                      );
+                    }
                   }
                 } catch (err) {
                   console.warn("[Antigravity RPC] Errore risoluzione percorso:", err);
@@ -1063,6 +1169,7 @@ function AntigravityPaneComponent({
               onLoad={() => {
                 setIframeLoaded(true);
                 setIframeError(null);
+                pushShellConfig();
                 if (showDebugRef.current) {
                   addLog("info", "Evento iframe.onLoad scattato con successo.");
                 }

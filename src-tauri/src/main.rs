@@ -19,13 +19,24 @@ fn main() {
 
     #[cfg(target_os = "windows")]
     {
-        // Enable hardware acceleration, smooth scrolling, and GPU rasterization for WebView2
-        // to ensure silky-smooth 60/120fps scrolling.
-        // Cap disk/media cache sizes and disable unnecessary background browser features to optimize RAM.
-        std::env::set_var(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            "--enable-gpu-rasterization --enable-smooth-scrolling --disk-cache-size=33554432 --media-cache-size=16777216 --disable-features=Translate,InterestFeedContentSuggestions,MediaRouter --enable-features=ResourceScheduler",
-        );
+        let low_gpu = std::env::var_os("APPDATA")
+            .map(|p| std::path::PathBuf::from(p).join("app.aerocode.ide").join("low-gpu.flag").exists())
+            .unwrap_or(false)
+            || std::env::args().any(|a| a == "--disable-gpu");
+
+        if low_gpu {
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--disable-gpu --disable-gpu-compositing --disk-cache-size=16777216 --media-cache-size=8388608 --disable-features=Translate,InterestFeedContentSuggestions,MediaRouter",
+            );
+        } else {
+            // Enable hardware acceleration, smooth scrolling, and GPU rasterization for WebView2
+            // while capping disk/media caches to keep RAM usage low on 4 GB machines.
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--enable-gpu-rasterization --enable-smooth-scrolling --disk-cache-size=33554432 --media-cache-size=16777216 --disable-features=Translate,InterestFeedContentSuggestions,MediaRouter --enable-features=ResourceScheduler",
+            );
+        }
     }
 
     taucode_lib::run()

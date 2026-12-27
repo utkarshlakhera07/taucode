@@ -41,13 +41,17 @@ import { useMonacoThemeId } from "./lib/useMonacoTheme";
 import { resolveMonacoLanguage } from "./lib/monacoLanguages";
 import { registerMonacoThemes } from "./lib/monacoThemes";
 import { formatJson, formatXml } from "./lib/normalizers";
-import { PdfViewerPane } from "./components/PdfViewerPane";
+import { resolveCodeFontFamily } from "@/lib/fonts";
 import { isDefaultGeminiSkill } from "@/modules/antigravity/skillUtils";
 import { TauWatermark } from "@/components/icons/TerminalTauIcon";
 import { useExtensionsStore } from "@/modules/extensions/store";
 import { ExtensionTabHost } from "@/modules/extensions/components/ExtensionTabHost";
 
 import { Model3dViewToggle } from "@/modules/model3d";
+
+const PdfViewerPane = lazy(() =>
+  import("./components/PdfViewerPane").then((m) => ({ default: m.PdfViewerPane })),
+);
 
 const Model3dPane = lazy(() =>
   import("@/modules/model3d").then((m) => ({ default: m.Model3dPane }))
@@ -214,6 +218,8 @@ export const EditorPane = memo(
 
     const themeId = useMonacoThemeId();
     const editorFontSize = usePreferencesStore((s) => s.editorFontSize);
+    const codeFontId = usePreferencesStore((s) => s.codeFontId);
+    const editorFontFamily = resolveCodeFontFamily(codeFontId);
     const editorWordWrap = usePreferencesStore((s) => s.editorWordWrap);
     const extensions = useExtensionsStore((s) => s.extensions);
 
@@ -292,6 +298,10 @@ export const EditorPane = memo(
     useEffect(() => {
       editorRef.current?.updateOptions({ fontSize: editorFontSize });
     }, [editorFontSize]);
+
+    useEffect(() => {
+      editorRef.current?.updateOptions({ fontFamily: editorFontFamily });
+    }, [editorFontFamily]);
 
     // ---------------------------------------------------------------------------
     // When doc.content changes externally (reload from disk), push to Monaco
@@ -757,7 +767,17 @@ export const EditorPane = memo(
       }
 
       if (isPdf) {
-        return <PdfViewerPane path={path} />;
+        return (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                Loading PDF viewer…
+              </div>
+            }
+          >
+            <PdfViewerPane path={path} />
+          </Suspense>
+        );
       }
 
       if (isVideo || isAudio) {
@@ -850,8 +870,7 @@ export const EditorPane = memo(
             domReadOnly: isReadOnlySkill,
             fontSize: editorFontSize,
             mouseWheelZoom: true,
-            fontFamily:
-              '"JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Monaco, "Courier New", monospace',
+            fontFamily: editorFontFamily,
             fontLigatures: true,
             lineHeight: 1.6,
             minimap: { enabled: false },

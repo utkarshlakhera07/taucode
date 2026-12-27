@@ -1,7 +1,10 @@
 // Copyright 2026 Crynta
 // Modified in 2026 by christianvanin
 
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { LspCustomServer } from "@/modules/settings/store";
+
+export const LOW_RAM_LSP_MEMORY_MB = 1024;
 
 export type LspPreset = {
   id: string;
@@ -280,17 +283,68 @@ function fromCustom(server: LspCustomServer): LspPreset {
   };
 }
 
-export function allServers(custom: LspCustomServer[]): LspPreset[] {
-  return [...LSP_PRESETS, ...custom.map(fromCustom)];
+function resolveLowRamFlag(explicit?: boolean): boolean {
+  if (explicit !== undefined) return explicit;
+  return Boolean(usePreferencesStore.getState().lowRamMode);
+}
+
+export function applyLowRamPresetCaps(
+  preset: LspPreset,
+  lowRamMode?: boolean,
+): LspPreset {
+  if (!resolveLowRamFlag(lowRamMode)) return preset;
+
+  let next = preset;
+  if (
+    preset.id === "typescript" &&
+    preset.initializationOptions &&
+    typeof preset.initializationOptions === "object"
+  ) {
+    const opts = preset.initializationOptions as Record<string, unknown>;
+    const currentMax =
+      typeof opts.maxTsServerMemory === "number"
+        ? opts.maxTsServerMemory
+        : LOW_RAM_LSP_MEMORY_MB;
+    next = {
+      ...next,
+      initializationOptions: {
+        ...opts,
+        maxTsServerMemory: Math.min(currentMax, LOW_RAM_LSP_MEMORY_MB),
+      },
+    };
+  }
+
+  if (preset.id === "rust-analyzer" || preset.maxMemoryMb !== undefined) {
+    next = {
+      ...next,
+      maxMemoryMb: Math.min(
+        preset.maxMemoryMb ?? LOW_RAM_LSP_MEMORY_MB,
+        LOW_RAM_LSP_MEMORY_MB,
+      ),
+    };
+  }
+
+  return next;
+}
+
+export function allServers(
+  custom: LspCustomServer[],
+  lowRamMode?: boolean,
+): LspPreset[] {
+  const lowRam = resolveLowRamFlag(lowRamMode);
+  return [...LSP_PRESETS, ...custom.map(fromCustom)].map((p) =>
+    applyLowRamPresetCaps(p, lowRam),
+  );
 }
 
 export function serversForLanguage(
   langId: string | null,
   custom: LspCustomServer[],
+  lowRamMode?: boolean,
 ): LspPreset[] {
   if (!langId) return [];
   const normalized = langId.toLowerCase();
-  return allServers(custom).filter(
+  return allServers(custom, lowRamMode).filter(
     (p) =>
       normalized in p.languages ||
       Object.keys(p.languages).some((k) => k.toLowerCase() === normalized) ||
@@ -305,8 +359,9 @@ export function serverForLanguage(
   langId: string | null,
   custom: LspCustomServer[],
   activation?: Record<string, string | undefined>,
+  lowRamMode?: boolean,
 ): LspPreset | null {
-  const candidates = serversForLanguage(langId, custom);
+  const candidates = serversForLanguage(langId, custom, lowRamMode);
   if (candidates.length === 0) return null;
   if (activation) {
     const enabled = candidates.find((p) => activation[p.id] === "enabled");
@@ -320,6 +375,7 @@ export function serverForLanguage(
 export function serverById(
   id: string,
   custom: LspCustomServer[],
+  lowRamMode?: boolean,
 ): LspPreset | null {
-  return allServers(custom).find((p) => p.id === id) ?? null;
+  return allServers(custom, lowRamMode).find((p) => p.id === id) ?? null;
 }

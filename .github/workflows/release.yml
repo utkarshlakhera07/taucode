@@ -1,4 +1,4 @@
-name: Release TauCode
+name: Release AeroCode
 
 on:
   push:
@@ -17,13 +17,24 @@ jobs:
       matrix:
         include:
           - platform: 'windows-latest'
-            args: '--ignore-version-mismatches'
+            target: ''
+            mac_deploy_target: ''
+            args_signed: '--ignore-version-mismatches'
+            args_unsigned: '--ignore-version-mismatches --config ''{"bundle":{"createUpdaterArtifacts":false}}'''
           - platform: 'macos-latest'
-            args: '--target universal-apple-darwin --ignore-version-mismatches'
+            target: 'x86_64-apple-darwin'
+            mac_deploy_target: '12.0'
+            args_signed: '--target x86_64-apple-darwin --ignore-version-mismatches --config ''{"bundle":{"macOS":{"minimumSystemVersion":"12.0"}}}'''
+            args_unsigned: '--target x86_64-apple-darwin --ignore-version-mismatches --config ''{"bundle":{"createUpdaterArtifacts":false,"macOS":{"minimumSystemVersion":"12.0"}}}'''
           - platform: 'ubuntu-22.04'
-            args: '--ignore-version-mismatches'
+            target: ''
+            mac_deploy_target: ''
+            args_signed: '--ignore-version-mismatches'
+            args_unsigned: '--ignore-version-mismatches --config ''{"bundle":{"createUpdaterArtifacts":false}}'''
 
     runs-on: ${{ matrix.platform }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.mac_deploy_target }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -40,7 +51,12 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -49,18 +65,39 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libsoup-3.0-dev
 
       - name: Install frontend dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check frontend
+        run: pnpm check-types
+
+      - name: Run frontend unit tests
+        run: pnpm test
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Resolve Tauri build arguments
+        id: tauri_args
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "args=${{ matrix.args_signed }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=${{ matrix.args_unsigned }}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Extract Commit Message for Release Notes
         id: release_notes
         shell: bash
         run: |
           MSG=$(git log -1 --pretty=format:"%B")
-          echo "body<<EOF" >> $GITHUB_OUTPUT
-          echo "$MSG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          echo "body<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$MSG" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
 
-      - name: Build TauCode and Publish Release
+      - name: Build AeroCode and Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -68,9 +105,51 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'TauCode ${{ github.ref_name }}'
+          releaseName: 'AeroCode ${{ github.ref_name }}'
           releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: false
           prerelease: false
-          args: ${{ matrix.args }}
+          args: ${{ steps.tauri_args.outputs.args }}
 
+  release-android:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Test and build Android Companion APKs
+        working-directory: android-companion
+        run: gradle test assembleDebug assembleRelease --no-daemon
+
+      - name: Upload Android APKs as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerocode-android-companion-apk
+          path: android-companion/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+      - name: Attach Android APKs to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p dist-android
+          cp android-companion/app/build/outputs/apk/debug/*.apk dist-android/aerocode-companion-debug.apk
+          cp android-companion/app/build/outputs/apk/release/*.apk dist-android/aerocode-companion-release.apk
+          gh release upload "${{ github.ref_name }}" dist-android/*.apk --clobber --repo "${{ github.repository }}"

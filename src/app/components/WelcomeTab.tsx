@@ -48,7 +48,7 @@ const COPY: Record<
   }
 > = {
   it: {
-    subtitle: "Ambiente di sviluppo AI-native",
+    subtitle: "IDE AI-native ultra-leggero e dark-first",
     start: "Inizia",
     newFile: "Nuovo file...",
     openFolder: "Apri cartella...",
@@ -62,12 +62,12 @@ const COPY: Record<
     redditDesc: "Scopri novità, estensioni della community e condividi le tue estensioni su Reddit.",
     extensionsCardTitle: "Estensioni",
     extensionsCardDesc: "Installa estensioni modulari, viewer dedicati, skill AI e server MCP.",
-    settingsCardTitle: "Personalizza TauCode",
-    settingsCardDesc: "Configura temi, scorciatoie, editor, LSP e integrazioni AI.",
+    settingsCardTitle: "Personalizza AeroCode",
+    settingsCardDesc: "Configura temi, font, zoom, chiavi API BYOK, LSP e integrazioni AI.",
     workspaceLabel: "Workspace attivo",
   },
   fr: {
-    subtitle: "Environnement de développement IA-natif",
+    subtitle: "IDE IA-natif ultra-léger et dark-first",
     start: "Démarrer",
     newFile: "Nouveau fichier...",
     openFolder: "Ouvrir un dossier...",
@@ -81,12 +81,12 @@ const COPY: Record<
     redditDesc: "Découvrez les nouveautés, les extensions et partagez les vôtres sur Reddit.",
     extensionsCardTitle: "Extensions",
     extensionsCardDesc: "Installez des extensions modulaires, des visionneuses, des skills IA et des serveurs MCP.",
-    settingsCardTitle: "Personnaliser TauCode",
-    settingsCardDesc: "Configurez thèmes, raccourcis, éditeur, LSP et intégrations IA.",
+    settingsCardTitle: "Personnaliser AeroCode",
+    settingsCardDesc: "Configurez thèmes, polices, zoom, clés API BYOK, LSP et intégrations IA.",
     workspaceLabel: "Espace de travail actif",
   },
   de: {
-    subtitle: "KI-native Entwicklungsumgebung",
+    subtitle: "Ultraleichte Dark-First KI-IDE",
     start: "Start",
     newFile: "Neue Datei...",
     openFolder: "Ordner öffnen...",
@@ -100,12 +100,12 @@ const COPY: Record<
     redditDesc: "Entdecke Neuigkeiten, Community-Erweiterungen und veröffentliche eigene auf Reddit.",
     extensionsCardTitle: "Erweiterungen",
     extensionsCardDesc: "Installiere modulare Erweiterungen, Viewer, KI-Skills und MCP-Server.",
-    settingsCardTitle: "TauCode anpassen",
-    settingsCardDesc: "Konfiguriere Themes, Tastenkürzel, Editor, LSP und KI-Integrationen.",
+    settingsCardTitle: "AeroCode anpassen",
+    settingsCardDesc: "Konfiguriere Themes, Schriften, Zoom, BYOK-API-Schlüssel, LSP und KI-Integrationen.",
     workspaceLabel: "Aktiver Arbeitsbereich",
   },
   es: {
-    subtitle: "Entorno de desarrollo nativo con IA",
+    subtitle: "IDE nativo con IA ultraligero y dark-first",
     start: "Comenzar",
     newFile: "Nuevo archivo...",
     openFolder: "Abrir carpeta...",
@@ -119,12 +119,12 @@ const COPY: Record<
     redditDesc: "Descubre novedades, extensiones de la comunidad y publica las tuyas en Reddit.",
     extensionsCardTitle: "Extensiones",
     extensionsCardDesc: "Instala extensiones modulares, visores, skills de IA y servidores MCP.",
-    settingsCardTitle: "Personalizar TauCode",
-    settingsCardDesc: "Configura temas, atajos, editor, LSP e integraciones de IA.",
+    settingsCardTitle: "Personalizar AeroCode",
+    settingsCardDesc: "Configura temas, fuentes, zoom, claves API BYOK, LSP e integraciones de IA.",
     workspaceLabel: "Espacio de trabajo activo",
   },
   en: {
-    subtitle: "AI-native developer environment",
+    subtitle: "Ultra-lightweight dark-first AI IDE",
     start: "Start",
     newFile: "New File...",
     openFolder: "Open Folder...",
@@ -138,8 +138,8 @@ const COPY: Record<
     redditDesc: "Check out news, community extensions, and publish your own extensions on Reddit.",
     extensionsCardTitle: "Extensions",
     extensionsCardDesc: "Install modular extensions, custom viewers, AI skills, and MCP servers.",
-    settingsCardTitle: "Customize TauCode",
-    settingsCardDesc: "Configure themes, keybindings, editor preferences, LSP, and AI integrations.",
+    settingsCardTitle: "Customize AeroCode",
+    settingsCardDesc: "Configure themes, fonts, zoom, BYOK API keys, LSP, and AI integrations.",
     workspaceLabel: "Active workspace",
   },
 };
@@ -165,10 +165,13 @@ export function WelcomeTab({
           <TauWatermark className="h-12 w-auto shrink-0 opacity-90" />
           <div className="min-w-0">
             <h1 className="text-3xl font-light tracking-tight text-foreground">
-              TauCode
+              AeroCode
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
               {copy.subtitle}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground/60">
+              GPL-3.0 · Based on TauCode (christianvanin) &amp; Crynta
             </p>
             {workspaceRoot && (
               <p

@@ -11,6 +11,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { applyUiFont, resolveCodeFontFamily } from "@/lib/fonts";
 import { consumeLaunchFiles, getLaunchDir } from "@/lib/launchDir";
 import { quoteShellArg } from "@/lib/shellQuote";
 import { useZoom } from "@/lib/useZoom";
@@ -18,7 +19,9 @@ import { isMarkdownPath, isSvgPath } from "@/lib/utils";
 import { native } from "@/lib/native";
 import {
   AntigravityPane,
+  SideArtifactPanel,
   useAntigravityStore,
+  registerAntigravityTabCloser,
   MIN_ANTIGRAVITY_PANEL_WIDTH,
 } from "@/modules/antigravity";
 import { createCommandItems } from "@/modules/command-palette";
@@ -157,6 +160,7 @@ export default function App() {
   } = useTabs(getLaunchDir() ? { cwd: getLaunchDir() } : undefined);
 
   const isAntigravityPanelOpen = useAntigravityStore((s) => s.isOpen);
+  const rightPanelMode = useAntigravityStore((s) => s.rightPanelMode);
   const openAntigravitySidePanel = useAntigravityStore((s) => s.openSidePanel);
   const closeAntigravitySidePanel = useAntigravityStore((s) => s.closeSidePanel);
   const toggleAntigravitySidePanel = useAntigravityStore((s) => s.toggle);
@@ -181,7 +185,10 @@ export default function App() {
     void (async () => {
       await usePreferencesStore.getState().init();
       if (cancelled) return;
-      const autoUpdate = usePreferencesStore.getState().autoUpdateOnLaunch;
+      const bootPrefs = usePreferencesStore.getState();
+      applyUiFont(bootPrefs.uiFontId);
+      resolveCodeFontFamily(bootPrefs.codeFontId, bootPrefs.terminalFontFamily);
+      const autoUpdate = bootPrefs.autoUpdateOnLaunch;
       if (autoUpdate) {
         timer = setTimeout(async () => {
           try {
@@ -189,10 +196,10 @@ export default function App() {
             const update = await check();
             if (cancelled) return;
             if (update?.available) {
-              toast.info(`Nuova versione TauCode disponibile: v${update.version}`, {
-                description: "Apri le impostazioni per scaricarla e aggiornare.",
+              toast.info(`New AeroCode version available: v${update.version}`, {
+                description: "Open Settings to download and install the update.",
                 action: {
-                  label: "Aggiorna",
+                  label: "Update",
                   onClick: () => void openSettingsTab(),
                 },
                 duration: 12000,
@@ -235,6 +242,18 @@ export default function App() {
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
+
+  useEffect(() => {
+    registerAntigravityTabCloser(() => {
+      const agTabs = tabsRef.current.filter(
+        (t) => t.kind === "antigravity" && !t.targetRoute,
+      );
+      for (const agTab of agTabs) {
+        closeTab(agTab.id);
+      }
+    });
+    return () => registerAntigravityTabCloser(null);
+  }, [closeTab]);
 
   const activeTerminalTab = useMemo(() => {
     const t = tabs.find((x) => x.id === activeId);
@@ -2442,17 +2461,25 @@ listen<{
                     }}
                   >
                     <div className="flex h-full min-h-0 flex-col border-l border-border/60 bg-card">
-                      <AntigravityPane
-                        workspaceRoot={currentProjectRoot}
-                        workspaceEnv={workspaceEnv}
-                        variant="panel"
-                        onClose={closeAntigravitySidePanel}
-                        onMoveToTab={handleMoveAntigravityToTab}
-                        onOpenSettings={openAntigravitySettingsTab}
-                        onOpenFile={handleOpenFile}
-                        onRunInTerminal={handleRunInTerminal}
-                        onCloseTerminal={handleCloseTerminal}
-                      />
+                      {rightPanelMode === "artifact" ? (
+                        <SideArtifactPanel
+                          onOpenInTab={(p, line, title) =>
+                            handleOpenFile(p, true, line, title)
+                          }
+                        />
+                      ) : (
+                        <AntigravityPane
+                          workspaceRoot={currentProjectRoot}
+                          workspaceEnv={workspaceEnv}
+                          variant="panel"
+                          onClose={closeAntigravitySidePanel}
+                          onMoveToTab={handleMoveAntigravityToTab}
+                          onOpenSettings={openAntigravitySettingsTab}
+                          onOpenFile={handleOpenFile}
+                          onRunInTerminal={handleRunInTerminal}
+                          onCloseTerminal={handleCloseTerminal}
+                        />
+                      )}
                     </div>
                   </ResizablePanel>
                 </>

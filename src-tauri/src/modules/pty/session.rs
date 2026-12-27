@@ -123,7 +123,11 @@ pub fn spawn(
     };
     let pair = pty_system.openpty(size).map_err(|e| e.to_string())?;
 
-    let cmd = shell_init::build_command(cwd, workspace, shell)?;
+    let injected_env = app
+        .try_state::<crate::modules::secrets::SecretsState>()
+        .map(|secrets| crate::modules::api_profiles::resolve_terminal_env_vars(&app, &secrets))
+        .unwrap_or_default();
+    let cmd = shell_init::build_command_with_env(cwd, workspace, shell, &injected_env)?;
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
 

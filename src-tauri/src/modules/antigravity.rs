@@ -825,39 +825,97 @@ fn connect_to_backend(port: u16, max_retries: u32, retry_delay_ms: u64) -> std::
     TcpStream::connect(&addr)
 }
 
-fn fetch_and_patch_main_js() -> std::io::Result<Arc<Vec<u8>>> {
-    if let Ok(guard) = CACHED_MAIN_JS.lock() {
-        if let Some(ref cached) = *guard {
-            return Ok(cached.clone());
-        }
+const AEROCODE_AGY_BRIDGE_JS: &str = r#"
+;(function(){
+  if (typeof window === "undefined" || window.__aerocodeAgyBridgeInstalled) return;
+  window.__aerocodeAgyBridgeInstalled = true;
+
+  var STYLE_ID = "aerocode-agy-style";
+  function ensureStyle() {
+    if (typeof document === "undefined") return;
+    if (document.getElementById(STYLE_ID)) return;
+    var root = document.documentElement;
+    if (!root.style.getPropertyValue("--aerocode-chat-font-size")) {
+      root.style.setProperty("--aerocode-chat-font-size", "14px");
     }
+    if (!root.style.getPropertyValue("--aerocode-ui-font")) {
+      root.style.setProperty("--aerocode-ui-font", "'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif");
+    }
+    var style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = [
+      ":root { --aerocode-chat-font-size: 14px; --aerocode-ui-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }",
+      "html, body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-family: var(--aerocode-ui-font), sans-serif; }",
+      "html.dark, body.dark, [data-theme='dark'], .dark { background-color: #0d0d0f !important; color: #f4f4f6; }",
+      ".prose, [data-testid*='message'], [class*='markdown'], [class*='chat'] { font-size: var(--aerocode-chat-font-size, 14px); }",
+      "::-webkit-scrollbar { width: 8px; height: 8px; }",
+      "::-webkit-scrollbar-track { background: transparent; }",
+      "::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 9999px; }",
+      "::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }"
+    ].join("\n");
+    var target = document.head || document.documentElement;
+    if (target) target.appendChild(style);
+  }
 
-    let mut stream = connect_to_backend(BACKEND_PORT, 20, 150)?;
-    let req = format!(
-        "GET /main.js HTTP/1.1\r\n\
-         Host: 127.0.0.1:{}\r\n\
-         Accept-Encoding: identity\r\n\
-         Connection: close\r\n\r\n",
-        BACKEND_PORT
-    );
-    stream.write_all(req.as_bytes())?;
-    stream.flush()?;
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", ensureStyle, { once: true });
+    } else {
+      ensureStyle();
+    }
+  }
 
-    let mut raw_resp = Vec::new();
-    stream.read_to_end(&mut raw_resp)?;
+  function postZoom(action) {
+    try {
+      window.parent.postMessage({ channel: "aerocode-shell", type: "zoom", action: action }, "*");
+    } catch (_e) {}
+  }
 
-    let pos = raw_resp
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid HTTP response from backend"))?;
+  window.addEventListener("keydown", function(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    var action = null;
+    if (e.key === "=" || e.key === "+" || e.code === "Equal" || e.code === "NumpadAdd") {
+      action = "in";
+    } else if (e.key === "-" || e.key === "_" || e.code === "Minus" || e.code === "NumpadSubtract") {
+      action = "out";
+    } else if (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0") {
+      action = "reset";
+    }
+    if (action) {
+      e.preventDefault();
+      e.stopPropagation();
+      postZoom(action);
+    }
+  }, true);
 
-    let body_bytes = &raw_resp[pos + 4..];
-    let mut body_str = String::from_utf8_lossy(body_bytes).into_owned();
+  window.addEventListener("wheel", function(e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    postZoom(e.deltaY < 0 ? "in" : "out");
+  }, { passive: false, capture: true });
 
+  window.addEventListener("message", function(ev) {
+    var d = ev && ev.data;
+    if (!d || typeof d !== "object" || d.channel !== "aerocode-shell") return;
+    if (d.type === "config" && typeof document !== "undefined") {
+      ensureStyle();
+      var root = document.documentElement;
+      if (typeof d.chatFontSize === "number" && Number.isFinite(d.chatFontSize)) {
+        root.style.setProperty("--aerocode-chat-font-size", Math.round(d.chatFontSize) + "px");
+      }
+      if (typeof d.uiFontFamily === "string" && d.uiFontFamily.trim().length > 0) {
+        root.style.setProperty("--aerocode-ui-font", d.uiFontFamily.trim());
+      }
+    }
+  });
+})();
+"#;
+
+pub(crate) fn apply_main_js_patches(raw_js: &str) -> String {
     // Universal fix for collision with Tauri / Wry injected read-only window.ipc:
     // Standalone identifier `ipc` generated by Google's bundler is renamed to `_ipc`
     // across ANY present or future version of Antigravity CLI.
-    body_str = patch_ipc_identifiers(&body_str);
+    let mut body_str = patch_ipc_identifiers(raw_js);
 
     // Fix settings scroll lag and boundary freeze: disable forced synchronous onScroll reflows, remove maskImage reflow oscillation, add overscroll-contain
     body_str = body_str.replace(
@@ -899,32 +957,99 @@ fn fetch_and_patch_main_js() -> std::io::Result<Arc<Vec<u8>>> {
         "null",
     );
 
-    // Universal fix: Authorize tauri.localhost, tauri://localhost, and localhost origins in Antigravity RPC postMessage validator
+    // Universal fix: Authorize only exact Tauri/loopback origins (prevents evil-localhost.com bypass)
     body_str = body_str.replace(
         "if(m===\"localhost\"||m===\"127.0.0.1\"",
-        "if(m===\"localhost\"||m.endsWith(\"localhost\")||m===\"127.0.0.1\"",
+        "if(m===\"localhost\"||m===\"tauri.localhost\"||m.endsWith(\".tauri.localhost\")||m===\"127.0.0.1\"",
     );
     body_str = body_str.replace(
         "function Lid(a,b=window.location.origin,c){if(!a||a===\"null\")return!1;",
-        "function Lid(a,b=window.location.origin,c){if(!a||a===\"null\")return!1;if(a.includes(\"localhost\")||a.includes(\"127.0.0.1\"))return!0;",
+        "function Lid(a,b=window.location.origin,c){if(!a||a===\"null\")return!1;try{var _u=new URL(a);var _h=_u.hostname;if(_h===\"localhost\"||_h===\"127.0.0.1\"||_h===\"tauri.localhost\"||_h.endsWith(\".tauri.localhost\"))return!0}catch(_e){}",
     );
 
-    // Universal fix: Automatically open system default browser on Google OAuth Login URL
+    // Universal fix: Open system default browser ONCE per unique OAuth login URL (prevents duplicate tabs)
     body_str = body_str.replace(
         "setSnapshot(a){var b=this.snapshot;if(b.active!==a.active||b.authUrl!==a.authUrl||b.mode!==a.mode)this.snapshot=a,this.emitter.fire(a)}",
-        "setSnapshot(a){var b=this.snapshot;if(b.active!==a.active||b.authUrl!==a.authUrl||b.mode!==a.mode){this.snapshot=a;this.emitter.fire(a);if(a&&a.active&&a.authUrl&&a.authUrl!==b?.authUrl){try{window.parent.postMessage({channel:\"agy-ext-extension-api\",type:\"postmessage-rpc\",requestId:Math.floor(Math.random()*1000000),rpcPath:\"openUrl\",payload:{url:a.authUrl}},\"*\")}catch(e){console.warn(\"[Antigravity Auth] Open browser error:\",e);}}}}",
+        "setSnapshot(a){var b=this.snapshot;if(b.active!==a.active||b.authUrl!==a.authUrl||b.mode!==a.mode){this.snapshot=a;this.emitter.fire(a);if(a&&a.active&&a.authUrl&&a.authUrl!==b?.authUrl&&window.__agyLastAuthUrl!==a.authUrl){window.__agyLastAuthUrl=a.authUrl;try{window.parent.postMessage({channel:\"agy-ext-extension-api\",type:\"postmessage-rpc\",requestId:Math.floor(Math.random()*1000000),rpcPath:\"openUrl\",payload:{url:a.authUrl}},\"*\")}catch(e){console.warn(\"[Antigravity Auth] Open browser error:\",e);}}}}",
     );
     body_str = body_str.replace(
         "Sc=(0,B.useCallback)(fc=>{fc&&(xa?.clipboardService?xa.clipboardService.writeClipboardText(fc):Wy(fc),Sl(\"Copied sign-in link to clipboard\",\"polite\"))},[xa?.clipboardService])",
-        "Sc=(0,B.useCallback)(fc=>{if(fc){try{xa?.clipboardService?xa.clipboardService.writeClipboardText(fc):Wy(fc);Sl(\"Copied sign-in link to clipboard\",\"polite\");window.parent.postMessage({channel:\"agy-ext-extension-api\",type:\"postmessage-rpc\",requestId:Math.floor(Math.random()*1000000),rpcPath:\"openUrl\",payload:{url:fc}},\"*\")}catch(e){console.warn(\"[Antigravity Auth] Open browser error:\",e);}}},[xa?.clipboardService])",
+        "Sc=(0,B.useCallback)(fc=>{if(fc){try{xa?.clipboardService?xa.clipboardService.writeClipboardText(fc):Wy(fc);Sl(\"Copied sign-in link to clipboard\",\"polite\");if(window.__agyLastAuthUrl!==fc){window.__agyLastAuthUrl=fc;window.parent.postMessage({channel:\"agy-ext-extension-api\",type:\"postmessage-rpc\",requestId:Math.floor(Math.random()*1000000),rpcPath:\"openUrl\",payload:{url:fc}},\"*\")}}catch(e){console.warn(\"[Antigravity Auth] Open browser error:\",e);}}},[xa?.clipboardService])",
     );
 
-    let patched_body = body_str.into_bytes();
+    if !body_str.contains("__aerocodeAgyBridgeInstalled") {
+        body_str.push_str(AEROCODE_AGY_BRIDGE_JS);
+    }
+
+    body_str
+}
+
+fn resolve_allowed_cors_origin(req_headers: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(req_headers);
+    let origin = text
+        .split("\r\n")
+        .find_map(|line| {
+            let (k, v) = line.split_once(':')?;
+            k.trim().eq_ignore_ascii_case("origin").then(|| v.trim().to_string())
+        })?;
+    if origin == "tauri://localhost"
+        || origin == "http://tauri.localhost"
+        || origin == "https://tauri.localhost"
+    {
+        return Some(origin);
+    }
+    if let Ok(url) = url::Url::parse(&origin) {
+        if matches!(url.scheme(), "http" | "https") {
+            if let Some(host) = url.host_str() {
+                if host == "localhost"
+                    || host == "127.0.0.1"
+                    || host == "tauri.localhost"
+                    || host.ends_with(".tauri.localhost")
+                {
+                    return Some(origin);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn fetch_and_patch_main_js() -> std::io::Result<Arc<Vec<u8>>> {
+    if let Ok(guard) = CACHED_MAIN_JS.lock() {
+        if let Some(ref cached) = *guard {
+            return Ok(cached.clone());
+        }
+    }
+
+    let mut stream = connect_to_backend(BACKEND_PORT, 20, 150)?;
+    let req = format!(
+        "GET /main.js HTTP/1.1\r\n\
+         Host: 127.0.0.1:{}\r\n\
+         Accept-Encoding: identity\r\n\
+         Connection: close\r\n\r\n",
+        BACKEND_PORT
+    );
+    stream.write_all(req.as_bytes())?;
+    stream.flush()?;
+
+    let mut raw_resp = Vec::new();
+    stream.read_to_end(&mut raw_resp)?;
+
+    let pos = raw_resp
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "Invalid HTTP response from backend"))?;
+
+    let body_bytes = &raw_resp[pos + 4..];
+    let body_str = String::from_utf8_lossy(body_bytes);
+    let patched_body_str = apply_main_js_patches(&body_str);
+
+    let patched_body = patched_body_str.into_bytes();
     let header = format!(
         "HTTP/1.1 200 OK\r\n\
          Content-Type: application/javascript; charset=utf-8\r\n\
          Content-Length: {}\r\n\
-         Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Origin: http://127.0.0.1:8085\r\n\
          Cache-Control: no-cache\r\n\
          Connection: close\r\n\r\n",
         patched_body.len()
@@ -1853,6 +1978,9 @@ fn handle_proxy_client(mut client_stream: TcpStream) -> std::io::Result<()> {
         }
     }
 
+    let allowed_origin = resolve_allowed_cors_origin(&initial_buf)
+        .unwrap_or_else(|| "http://127.0.0.1:8085".to_string());
+
     if let Some(pos) = header_end_pos {
         let header_str = String::from_utf8_lossy(&resp_header_buf[..pos]);
         let body_prefix = &resp_header_buf[pos + 4..];
@@ -1875,7 +2003,8 @@ fn handle_proxy_client(mut client_stream: TcpStream) -> std::io::Result<()> {
                 // Rimuovi completamente restrizioni CSP, framing e isolation per consentire l'embed trasparente in WebView2
                 continue;
             } else if lower.starts_with("access-control-allow-origin:") {
-                new_resp_headers.push("Access-Control-Allow-Origin: *".to_string());
+                new_resp_headers.push(format!("Access-Control-Allow-Origin: {}", allowed_origin));
+                new_resp_headers.push("Vary: Origin".to_string());
                 has_cors = true;
             } else {
                 new_resp_headers.push(line.to_string());
@@ -1883,9 +2012,10 @@ fn handle_proxy_client(mut client_stream: TcpStream) -> std::io::Result<()> {
         }
 
         if !has_cors {
-            new_resp_headers.push("Access-Control-Allow-Origin: *".to_string());
+            new_resp_headers.push(format!("Access-Control-Allow-Origin: {}", allowed_origin));
+            new_resp_headers.push("Vary: Origin".to_string());
             new_resp_headers.push("Access-Control-Allow-Methods: GET, POST, OPTIONS, PUT, DELETE".to_string());
-            new_resp_headers.push("Access-Control-Allow-Headers: Content-Type, Authorization, *".to_string());
+            new_resp_headers.push("Access-Control-Allow-Headers: Content-Type, Authorization".to_string());
         }
 
         new_resp_headers.push(String::new());
@@ -4091,6 +4221,41 @@ pub async fn resolve_antigravity_task_log(
     }
     Ok(None)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn patch_ipc_identifiers_renames_standalone_ipc_only() {
+        let input = "var ipc = 1; obj.ipc = ipc; const s = \"ipc\";";
+        let out = patch_ipc_identifiers(input);
+        assert!(out.contains("var _ipc = 1;"));
+        assert!(out.contains("obj.ipc = _ipc;"));
+        assert!(out.contains("\"ipc\""));
+    }
+
+    #[test]
+    fn apply_main_js_patches_injects_aerocode_shell_bridge_once() {
+        let raw = "var ipc=42;console.log(ipc);";
+        let patched = apply_main_js_patches(raw);
+        assert!(patched.contains("var _ipc=42;console.log(_ipc);"));
+        assert!(patched.contains("aerocode-agy-style"));
+        assert!(patched.contains("aerocode-shell"));
+        assert!(patched.contains("--aerocode-chat-font-size"));
+        assert!(patched.contains("--aerocode-ui-font"));
+        assert!(patched.contains("window.parent.postMessage"));
+
+        // Running a second time must be idempotent
+        let patched_twice = apply_main_js_patches(&patched);
+        assert_eq!(
+            patched_twice.matches("__aerocodeAgyBridgeInstalled").count(),
+            2
+        );
+        assert_eq!(patched_twice.matches("aerocode-agy-style").count(), 1);
+    }
+}
+
 
 
 

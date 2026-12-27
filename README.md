@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="docs/assets/images/logo.png" alt="TauCode" width="92" height="92" />
-  <h1>TauCode Lite</h1>
+  <img src="docs/assets/images/logo.png" alt="AeroCode" width="92" height="92" />
+  <h1>AeroCode</h1>
   <p>
-    Lightweight <strong>Tauri 2 + Rust + Monaco</strong> desktop code editor for Antigravity — built for low-RAM PCs (4 GB–8 GB) with live RAM monitoring, read-only local usage stats, and one-click Windows CI builds.
+    Ultra-lightweight, dark-first <strong>Tauri 2 + Rust + Monaco</strong> IDE — engineered for minimal RAM, CPU, GPU, and heat on 4 GB RAM Windows 10 x64 and Intel Mac (<code>x86_64</code>, macOS 12+), with an Android Remote Companion app.
   </p>
   <p>
     <a href="https://github.com/utkarshlakhera07/taucode/releases">Downloads (Releases)</a>
@@ -10,6 +10,8 @@
     <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-windows.yml">Windows CI</a>
     ·
     <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-macos-intel.yml">Intel Mac CI</a>
+    ·
+    <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-android.yml">Android CI</a>
     ·
     <a href="https://github.com/christianvanin/taucode">Upstream TauCode</a>
     ·
@@ -20,27 +22,29 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/images/image.png" alt="TauCode workspace preview" width="100%" />
+  <img src="docs/assets/images/image.png" alt="AeroCode workspace preview" width="100%" />
 </p>
 
-## What this fork adds (vs. upstream TauCode)
+## What AeroCode delivers (vs. upstream TauCode)
 
-This repository is a GPL-3.0-only fork of [christianvanin/taucode](https://github.com/christianvanin/taucode) (originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai)), focused on **low-RAM observability and zero-risk official Antigravity usage**:
+AeroCode is a GPL-3.0-only fork of [christianvanin/taucode](https://github.com/christianvanin/taucode) (originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai)), preserving full upstream attribution while delivering:
 
-- **Live Runtime & Memory StatusBar Pill (`RuntimeStatsPill`)** — compact `RAM <MB>` indicator with green/amber/red system load dot, polling gently (30s closed, 5s open) so it adds virtually zero idle overhead.
-- **System RAM, Host RSS & Backend Breakdown** — pure-Rust `runtime_stats` module using Win32 `GlobalMemoryStatusEx` (Windows), `sysctl`/`vm_stat` (macOS), and `/proc/meminfo` (Linux), reusing TauCode's existing `rss_bytes()` helper (**zero new Rust crates added**).
-- **Read-Only Local Brain History Stats** — shows local conversation count, file count, stored disk size, and last active time under `~/.gemini/antigravity/brain` (bounded non-symlink scan).
-- **Quick Low-RAM Controls** — one-click **Trim RAM** (`EmptyWorkingSet`, shown on Windows) and **Stop Backend** right from the status bar popover.
-- **ToS-Safe by Design** — strictly official single-account mode; **no reverse proxy, no OAuth token handling, no account rotation**.
-- **Cloud CI Builds (Windows x64 + Intel Mac `x86_64`)** — `.github/workflows/build-windows.yml` (`.exe`/`.msi`) and `.github/workflows/build-macos-intel.yml` (`.dmg`, **macOS 12+ compatible** for older Intel Macs like Mac mini 2014!) compile & test on GitHub Actions so 4 GB RAM machines never OOM.
+- **Obsidian Dark-First UI, Typography & Native Zoom (`BASE_ZOOM = 1.0`)** — High-contrast obsidian surfaces (`#0d0d0f` / `#121215` / `#16161a`), 14 selectable crisp UI and code fonts, adjustable chat font size, native WebView zoom (`Ctrl/Cmd` + `+`/`-`/`0`) working seamlessly across both the IDE shell and the Antigravity iframe without double-zooming, automatic prevention of duplicate Antigravity views, and side-panel opening for chat artifacts/plans (e.g. `implementation_plan.md`).
+- **Single Shared Permanent Native Browser** — One shared persistent native WebView2/WebKit browser window (`aerocode-browser`) with its own `browser-profile` directory isolated from Antigravity's `--app_data_dir=antigravity`, keeping web/Gmail sessions signed in across Antigravity sign-outs and releasing renderer RAM when closed.
+- **Custom API (BYOK) Keychain Manager, Direct Chat & Terminal Injection** — Store Anthropic, OpenAI, OpenAI-compatible, and Gemini profiles securely in OS Keychain / Credential Manager (zero plaintext keys in JSON or logs), use them in an integrated **Custom Chat** workspace tab with slash commands (`/plan`, `/review`, `/diff`, `/fix`, `/test`, `/commit`), or inject env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, plus WSL `WSLENV`) directly into integrated PTY terminals.
+- **Claude Code & Codex Workflows + Official Updates** — Built-in `claude-code-workflow` and `codex-autonomous-task` skills, in-app app & Antigravity CLI update checks targeting `utkarshlakhera07/taucode`, and a non-destructive upstream PR sync workflow from `christianvanin/taucode`.
+- **Ultra-Lightweight Low-RAM / Low-Heat Mode** — Lazy-loaded heavy viewers (`pdfjs-dist`, `three`, `svgedit`), DOM terminal renderer + 1,000-line scrollback option, capped LSP memory budgets, `low-gpu` WebView2 flag toggle, backend auto-sleep timer, and live `RuntimeStatsPill` (`Trim RAM`, `Stop Backend`, Win32/macOS `vm_stat`/Linux `/proc/meminfo` stats).
+- **Cross-Platform CI & Android Remote Companion** — Automated GitHub Actions builds for **Windows x64** (`.exe`/`.msi`), **Intel Mac `x86_64`** (`.dmg`/`.app`, `minimumSystemVersion: "12.0"` for MacBook Pro 2019 / Mac mini 2014), and the **Android Remote Companion** APK (`.apk`, remote desktop control + BYOK chat over authenticated local/LAN bridge).
+- **ToS & License Safe by Design** — Zero unauthorized Google OAuth token pooling, quota-bypass reverse proxies, cookie hijacking, or automated multi-account rotation, and 100% GPL-3.0-only clean-room implementation.
 
 > **Install notes (unsigned CI builds):**
 > - **Windows:** SmartScreen warning → **More info → Run anyway**.
-> - **Intel Mac (`x86_64`):** Drag `TauCode.app` to Applications, then if macOS says it cannot be verified run: `xattr -cr /Applications/TauCode.app`
+> - **Intel Mac (`x86_64`, macOS 12+):** Drag `AeroCode.app` to Applications, then if macOS says it cannot be verified run: `xattr -cr /Applications/AeroCode.app`
+> - **Android:** Install the `android-companion` APK from Releases and scan/enter the pairing URI from **Settings → Remote Companion**.
 
-## Why TauCode
+## Why AeroCode
 
-Electron-based IDEs bundle a full Chromium instance per app, which slows down cold startup and keeps memory high. On Windows with an open workspace, the official Antigravity IDE sits around **1.58 GB private memory (~2.24 GB working set)** across 14 processes. TauCode runs on [Tauri 2](https://tauri.app) and a native Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux) — it starts up noticeably faster, uses **~62 MB** for the Rust core, and sits around **870 MB private (~1.21 GB working set)** for the full app with WebView2 and an active terminal, roughly **45% less RAM** in practice.
+Electron-based IDEs bundle a full Chromium instance per app, which slows down cold startup and keeps memory high. On Windows with an open workspace, the official Antigravity IDE sits around **1.58 GB private memory (~2.24 GB working set)** across 14 processes. AeroCode runs on [Tauri 2](https://tauri.app) and a native Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux) — it starts up noticeably faster, uses **~62 MB** for the Rust core, and cuts memory consumption roughly in half, with additional Low-RAM and Low-GPU controls tailored for 4 GB RAM laptops and older Intel Macs.
 
 Forked from [christianvanin/taucode](https://github.com/christianvanin/taucode) (originally [crynta/terax-ai](https://github.com/crynta/terax-ai)).
 
@@ -54,22 +58,24 @@ Forked from [christianvanin/taucode](https://github.com/christianvanin/taucode) 
 - External formatter integration (`prettier`, `biome`, `rustfmt`).
 
 **Spaces, Multi-Pane Layout & WSL (Windows)**
-- **Spaces** let you keep independent sets of open tabs, split layouts, and workspace roots in one window and switch between them instantly.
-- Recursive horizontal and vertical pane splitting and dockable side panels.
-- **First-class WSL support on Windows**: list installed distros, open workspaces directly inside a WSL distro, browse/search/grep files over `\\wsl.localhost`, run Git commands via `wsl.exe`, launch PTY terminals in your WSL login shell, and map paths automatically for the Antigravity runtime (note: LSP server spawning in WSL workspaces is not supported yet).
+- **Spaces** keep independent sets of open tabs, split layouts, and workspace roots in one window.
+- Recursive horizontal and vertical pane splitting and dockable side panels (including side-panel artifact preview).
+- **First-class WSL support on Windows**: list installed distros, open workspaces directly inside a WSL distro, browse/search/grep files over `\\wsl.localhost`, run Git commands via `wsl.exe`, launch PTY terminals in your WSL login shell with secure `WSLENV` BYOK injection, and map paths automatically for the Antigravity runtime.
 
-**Integrated PTY Terminal**
+**Integrated PTY Terminal & Custom API (BYOK)**
 - Backed by `portable-pty` in Rust and `xterm.js` in the frontend, supporting multiple concurrent shells and split terminal tabs.
+- OS Keychain BYOK profile manager (`secrets.rs`) powering both in-app Custom API Chat and terminal env-var injection.
 
-**Local Antigravity AI Runtime**
-- Isolated `taucode-antigravity` runtime managed locally in the app directory — side-panel pair programming, terminal execution, built-in skills, and MCP server support without polluting your global environment.
+**Single Shared Permanent Native Browser**
+- Uses OS WebView2/WebKit with a dedicated persistent `browser-profile` directory so logins remain signed in across Antigravity restarts while freeing renderer RAM when closed.
 
-**Built-in Viewers & Git**
+**Android Remote Companion**
+- Native Kotlin + Jetpack Compose (`minSdk 26`, `targetSdk 35`) remote companion app connecting over an authenticated Bearer token bridge to monitor RAM, trim memory, stop/manage the backend, browse workspace files, interact with terminals, and chat via desktop relay or direct mobile BYOK.
+
+**Built-in Viewers, Git & Sandboxed Extensions**
 - **Source Control & Git Graph**: visual commit history, branch navigation, and side-by-side diffs.
-- **Viewers**: Markdown with KaTeX math, SVG, PDF, an embedded localhost web preview, and an interactive 3D inspector for `.gltf`, `.glb`, and `.obj` models.
-
-**Sandboxed Extensions**
-- Extensions declared via `taucode-extension.json` run inside sandboxed iframes over typed IPC, supporting custom editors, file-type associations, panels, and command palette actions.
+- **Viewers**: Markdown with KaTeX math, SVG, lazy-loaded PDF, localhost web preview, and an interactive 3D inspector for `.gltf`, `.glb`, and `.obj` models.
+- **Sandboxed Extensions**: Extensions declared via `taucode-extension.json` run inside sandboxed iframes over typed IPC.
 
 ---
 
@@ -79,6 +85,7 @@ Forked from [christianvanin/taucode](https://github.com/christianvanin/taucode) 
 
 - **Rust** (stable): [rustup.rs](https://rustup.rs)
 - **Node.js** >= 22 and **pnpm** (`npm install -g pnpm`)
+- **Android Companion (optional)**: JDK 17 + Android SDK 35 + Gradle
 - **Platform dependencies**:
   - **Windows**: Microsoft Visual C++ Build Tools (and WebView2, preinstalled on Windows 10/11)
   - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
@@ -90,17 +97,18 @@ Forked from [christianvanin/taucode](https://github.com/christianvanin/taucode) 
 ### Run in development
 
 ```bash
-git clone https://github.com/christianvanin/taucode.git
+git clone https://github.com/utkarshlakhera07/taucode.git
 cd taucode
 pnpm install
 pnpm dev
 ```
 
-### Typecheck & build
+### Typecheck, test & build
 
 ```bash
 pnpm check-types
-cargo check --manifest-path src-tauri/Cargo.toml
+pnpm test
+cargo test --manifest-path src-tauri/Cargo.toml
 
 # Production bundle & OS installer (.exe/.msi, .dmg, .deb/.AppImage)
 pnpm build
@@ -121,22 +129,31 @@ src/
 │   ├── lsp/            # LSP client, transport, session manager, presets
 │   ├── terminal/       # xterm.js terminal UI
 │   ├── spaces/         # Multi-workspace spaces and state
-│   ├── antigravity/    # AI side panel and runtime bridge
+│   ├── antigravity/    # AI side panel, side-panel artifacts, runtime bridge
+│   ├── browser/        # Single shared permanent native browser controls
+│   ├── custom-chat/    # Direct BYOK Custom API chat & slash workflows
 │   ├── source-control/ # Git status, staging, diffs
 │   ├── git-history/    # Commit graph and branch viewer
 │   ├── model3d/        # .gltf / .glb / .obj 3D viewer
 │   └── extensions/     # Extension host and IPC
-└── settings/           # Settings window
+└── settings/           # Settings window (General, Editor, AI, API Keys, Companion, Extensions, LSP, Runners)
 
 src-tauri/src/
 ├── modules/
 │   ├── lsp/            # Process spawning, framing, RSS watchdog, downloader
-│   ├── pty/            # portable-pty sessions
+│   ├── pty/            # portable-pty sessions & BYOK env injection
 │   ├── fs/             # Filesystem & WSL bridge
 │   ├── git/            # Git CLI wrappers
-│   └── antigravity.rs  # Isolated AI runtime lifecycle
-└── lib.rs              # Tauri command registration
+│   ├── browser.rs      # Single shared permanent native browser WebviewWindow
+│   ├── api_profiles.rs # OS Keychain BYOK profile manager
+│   ├── custom_chat.rs  # Streaming SSE client for Anthropic/OpenAI/Gemini
+│   ├── companion_server.rs # Authenticated local/LAN companion HTTP bridge
+│   ├── runtime_stats.rs # Cross-platform RAM/CPU & brain stats
+│   └── antigravity.rs  # Isolated AI runtime lifecycle + zoom/style bridge
+└── lib.rs              # Tauri command registration & legacy data migration
 
+android-companion/      # Kotlin + Jetpack Compose Android Remote Companion app
+builtin-skills/         # Embedded Claude Code & Codex workflow skills
 docs/                   # Architecture notes and extension specs
 ```
 
@@ -160,4 +177,4 @@ This project is licensed under the [GNU General Public License v3.0 (GPLv3)](LIC
 - **Commercial / Proprietary Licensing:** Commercial or proprietary licenses to monetize this project outside the terms of the GPLv3 are **not currently granted**.
 
 ### Third-Party Notices
-This project is a derivative work based on original code by **Crynta**, licensed under the Apache License, Version 2.0. See [LICENSE-CRYNTA.txt](LICENSE-CRYNTA.txt) for the full upstream license and copyright notice.
+This project is a derivative work based on [christianvanin/taucode](https://github.com/christianvanin/taucode) and original code by **Crynta**, licensed under the Apache License, Version 2.0. See [LICENSE-CRYNTA.txt](LICENSE-CRYNTA.txt) for the full upstream license and copyright notice.

@@ -10,6 +10,8 @@ import {
   SourceCodeIcon,
   HammerIcon,
   PackageIcon,
+  Key01Icon,
+  Globe02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentType, lazy, Suspense, useEffect, useState, useMemo } from "react";
@@ -34,6 +36,12 @@ const LspSection = lazy(() =>
 );
 const RunnersSection = lazy(() =>
   import("./sections/RunnersSection").then((m) => ({ default: m.RunnersSection })),
+);
+const ApiKeysSection = lazy(() =>
+  import("./sections/ApiKeysSection").then((m) => ({ default: m.ApiKeysSection })),
+);
+const CompanionSection = lazy(() =>
+  import("./sections/CompanionSection").then((m) => ({ default: m.CompanionSection })),
 );
 
 function SectionSkeleton() {
@@ -93,9 +101,21 @@ const STATIC_TABS: TabItem[] = [
   },
   {
     id: "runners",
-    label: "TauCode",
+    label: "AeroCode",
     icon: HammerIcon,
     component: RunnersSection,
+  },
+  {
+    id: "api-keys",
+    label: "API Keys",
+    icon: Key01Icon,
+    component: ApiKeysSection,
+  },
+  {
+    id: "companion",
+    label: "Companion",
+    icon: Globe02Icon,
+    component: CompanionSection,
   },
 ];
 
@@ -181,6 +201,18 @@ export function SettingsApp({ tab }: { tab?: AppSettingsTab }) {
         icon: HammerIcon,
         component: RunnersSection,
       },
+      {
+        id: "api-keys",
+        label: "API Keys",
+        icon: Key01Icon,
+        component: ApiKeysSection,
+      },
+      {
+        id: "companion",
+        label: "Companion",
+        icon: SmartPhone01Icon,
+        component: CompanionSection,
+      },
     ],
     [t],
   );
@@ -262,7 +294,7 @@ export function SettingsApp({ tab }: { tab?: AppSettingsTab }) {
       <main className="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div
           className={
-            active === "ai"
+            active === "ai" || active === "api-keys"
               ? "mx-auto w-full max-w-6xl"
               : "mx-auto w-full max-w-160"
           }

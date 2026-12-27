@@ -1,8 +1,8 @@
 [package]
 name = "taucode"
 version = "1.0.19"
-description = "TauCode — an open-source AI-native developer environment"
-authors = ["christianvanin", "crynta"]
+description = "AeroCode (ex-TauCode) — ultra-lightweight, dark-first GPL-3.0 IDE"
+authors = ["utkarshlakhera07", "christianvanin", "crynta"]
 license = "GPL-3.0-only"
 edition = "2021"
 
@@ -60,6 +60,8 @@ notify = "8.2.0"
 which = "8.0.4"
 base64 = "0.23.0"
 tauri-plugin-dialog = "2"
+url = "2"
+getrandom = "0.2"
 
 [dev-dependencies]
 proptest = "1"

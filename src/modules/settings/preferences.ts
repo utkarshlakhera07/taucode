@@ -28,7 +28,7 @@ export const usePreferencesStore = create<State>((set) => ({
         set({ ...prefs, hydrated: true });
         void onPreferencesChange((key, value) => {
           set({ [key]: value } as Partial<State>);
-        });
+        }).catch(() => undefined);
       } catch (e) {
         initPromise = null;
         throw e;

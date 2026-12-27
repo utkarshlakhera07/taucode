@@ -1,7 +1,8 @@
 // Copyright (c) 2026 christianvanin
 // Licensed under the GNU GPLv3 (see LICENSE).
 
-import { resolveFontFamily } from "@/lib/fonts";
+import { resolveCodeFontFamily, resolveFontFamily } from "@/lib/fonts";
+import { isNativeWebviewZoomActive } from "@/lib/useZoom";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { useOverlayStore } from "@/modules/extensions/overlayStore";
 import { buildTerminalTheme } from "@/styles/terminalTheme";
@@ -177,16 +178,24 @@ function bgActive(
 
 function termOptions() {
   const prefs = usePreferencesStore.getState();
+  const effectiveFontSize = isNativeWebviewZoomActive()
+    ? prefs.terminalFontSize
+    : Math.max(4, Math.round(prefs.terminalFontSize * prefs.zoomLevel));
+  const effectiveScrollback = prefs.lowRamMode
+    ? Math.min(prefs.terminalScrollback, 1000)
+    : prefs.terminalScrollback;
   return {
-    fontFamily: resolveFontFamily(prefs.terminalFontFamily),
+    fontFamily: prefs.terminalFontFamily.trim()
+      ? resolveFontFamily(prefs.terminalFontFamily)
+      : resolveCodeFontFamily(prefs.codeFontId),
     fontWeight: prefs.terminalFontWeight as FontWeight,
     letterSpacing: prefs.terminalLetterSpacing,
-    fontSize: Math.max(4, Math.round(prefs.terminalFontSize * prefs.zoomLevel)),
+    fontSize: effectiveFontSize,
     theme: buildTerminalTheme(),
     cursorBlink: false,
     cursorStyle: "bar" as const,
     cursorInactiveStyle: "outline" as const,
-    scrollback: prefs.terminalScrollback,
+    scrollback: effectiveScrollback,
     allowProposedApi: true,
     allowTransparency: bgActive(prefs),
     minimumContrastRatio: bgActive(prefs) ? MCR_BG_ACTIVE : MCR_BG_INACTIVE,

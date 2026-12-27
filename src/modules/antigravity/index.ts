@@ -2,4 +2,5 @@
 // Licensed under the GNU GPLv3 (see LICENSE).
 
 export * from "./AntigravityPane";
+export * from "./SideArtifactPanel";
 export * from "./store";

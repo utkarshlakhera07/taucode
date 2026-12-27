@@ -49,7 +49,7 @@ function writeFastMode(t: ThemePref): void {
 
 export function ThemeProvider({
   children,
-  defaultMode = "system",
+  defaultMode = "dark",
 }: ThemeProviderProps) {
   const [mode, setModeState] = useState<ThemePref>(() =>
     readFastMode(defaultMode),

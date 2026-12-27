@@ -1,0 +1,7 @@
+{
+  "name": "claude-code-workflow",
+  "version": "1.0.0",
+  "folder": "Built-in",
+  "description": "Structured plan-first exploration, surgical edits, test-before-report discipline, and BYOK/integrated-terminal workflows.",
+  "scripts": {}
+}

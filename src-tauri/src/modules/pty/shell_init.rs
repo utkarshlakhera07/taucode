@@ -57,16 +57,80 @@ pub fn build_command(
     workspace: WorkspaceEnv,
     shell: Option<String>,
 ) -> Result<CommandBuilder, String> {
+    build_command_with_env(cwd, workspace, shell, &[])
+}
+
+pub fn build_command_with_env(
+    cwd: Option<String>,
+    workspace: WorkspaceEnv,
+    shell: Option<String>,
+    extra_env: &[(String, String)],
+) -> Result<CommandBuilder, String> {
     let shell = sanitize_shell_override(shell);
     #[cfg(unix)]
     {
         let _ = workspace;
-        unix::build(cwd, shell)
+        let mut cmd = unix::build(cwd, shell)?;
+        for (k, v) in extra_env {
+            if crate::modules::api_profiles::validate_env_var_name(k).is_ok() {
+                cmd.env(k, v);
+            }
+        }
+        Ok(cmd)
     }
     #[cfg(windows)]
     {
-        windows::build(cwd, workspace, shell)
+        windows::build(cwd, workspace, shell, extra_env)
     }
+}
+
+pub(crate) fn merge_wslenv(existing: Option<&str>, vars: &[String]) -> Option<String> {
+    let mut entries: Vec<(String, String)> = Vec::new();
+    if let Some(raw) = existing {
+        for part in raw.split(':') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some((name, flags)) = trimmed.split_once('/') {
+                if !name.is_empty() {
+                    entries.push((name.to_string(), flags.to_string()));
+                }
+            } else {
+                entries.push((trimmed.to_string(), String::new()));
+            }
+        }
+    }
+
+    for var in vars {
+        let name = var.trim();
+        if name.is_empty() || crate::modules::api_profiles::validate_env_var_name(name).is_err() {
+            continue;
+        }
+        if let Some((_, flags)) = entries.iter_mut().find(|(n, _)| n == name) {
+            if !flags.contains('u') {
+                flags.push('u');
+            }
+        } else {
+            entries.push((name.to_string(), "u".to_string()));
+        }
+    }
+
+    if entries.is_empty() {
+        return None;
+    }
+
+    let formatted: Vec<String> = entries
+        .into_iter()
+        .map(|(name, flags)| {
+            if flags.is_empty() {
+                name
+            } else {
+                format!("{name}/{flags}")
+            }
+        })
+        .collect();
+    Some(formatted.join(":"))
 }
 
 // Honor the override only if it matches an enumerated shell, so a tampered
@@ -530,10 +594,11 @@ mod windows {
         cwd: Option<String>,
         workspace: WorkspaceEnv,
         shell: Option<String>,
+        extra_env: &[(String, String)],
     ) -> Result<CommandBuilder, String> {
         if let WorkspaceEnv::Wsl { distro } = workspace {
             let _ = shell;
-            return build_wsl(cwd, distro);
+            return build_wsl(cwd, distro, extra_env);
         }
         let shell_path = shell
             .map(|s| s.trim().to_string())
@@ -551,6 +616,11 @@ mod windows {
 
         let mut cmd = CommandBuilder::new(&shell_path);
         super::apply_common(&mut cmd, cwd);
+        for (k, v) in extra_env {
+            if crate::modules::api_profiles::validate_env_var_name(k).is_ok() {
+                cmd.env(k, v);
+            }
+        }
 
         if is_powershell {
             match prepare_ps_profile() {
@@ -590,7 +660,11 @@ mod windows {
         Ok(cmd)
     }
 
-    fn build_wsl(cwd: Option<String>, distro: String) -> Result<CommandBuilder, String> {
+    fn build_wsl(
+        cwd: Option<String>,
+        distro: String,
+        extra_env: &[(String, String)],
+    ) -> Result<CommandBuilder, String> {
         crate::modules::workspace::validate_wsl_distro_name(&distro)?;
         let shell_path = crate::modules::workspace::wsl_login_shell(distro.clone())?;
         let shell_kind = ShellKind::from_path(&shell_path);
@@ -652,6 +726,21 @@ mod windows {
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERAX_TERMINAL", "1");
         super::ensure_utf8_locale(&mut cmd);
+
+        let mut wsl_vars: Vec<String> = Vec::new();
+        for (k, v) in extra_env {
+            if crate::modules::api_profiles::validate_env_var_name(k).is_ok() {
+                cmd.env(k, v);
+                wsl_vars.push(k.clone());
+            }
+        }
+        if !wsl_vars.is_empty() {
+            let existing = std::env::var("WSLENV").ok();
+            if let Some(merged) = super::merge_wslenv(existing.as_deref(), &wsl_vars) {
+                cmd.env("WSLENV", merged);
+            }
+        }
+
         log::info!("spawning WSL shell: {distro} ({shell_path})");
         Ok(cmd)
     }
@@ -1087,7 +1176,7 @@ fn which_in_path(name: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_shell_override;
+    use super::{merge_wslenv, sanitize_shell_override};
 
     #[test]
     fn rejects_non_enumerated_override() {
@@ -1102,5 +1191,26 @@ mod tests {
     fn empty_or_missing_override_is_none() {
         assert_eq!(sanitize_shell_override(Some("   ".into())), None);
         assert_eq!(sanitize_shell_override(None), None);
+    }
+
+    #[test]
+    fn merges_wslenv_with_u_flags_without_duplicates() {
+        assert_eq!(merge_wslenv(None, &[]), None);
+        assert_eq!(
+            merge_wslenv(None, &["ANTHROPIC_API_KEY".into(), "OPENAI_API_KEY".into()]),
+            Some("ANTHROPIC_API_KEY/u:OPENAI_API_KEY/u".to_string())
+        );
+        assert_eq!(
+            merge_wslenv(
+                Some("WT_SESSION:FOO/p:ANTHROPIC_API_KEY/u"),
+                &["FOO".into(), "ANTHROPIC_API_KEY".into(), "GEMINI_API_KEY".into()]
+            ),
+            Some("WT_SESSION:FOO/pu:ANTHROPIC_API_KEY/u:GEMINI_API_KEY/u".to_string())
+        );
+        // Invalid/blocklisted names must not be added to WSLENV
+        assert_eq!(
+            merge_wslenv(Some("WT_SESSION"), &["PATH".into(), "bad=var".into()]),
+            Some("WT_SESSION".to_string())
+        );
     }
 }

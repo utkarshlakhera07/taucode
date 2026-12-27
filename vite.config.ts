@@ -85,6 +85,11 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => ({
 
           if (id.includes("/xterm/") || id.includes("@xterm/")) return "xterm";
 
+          // Heavy viewers — keep out of the initial bundle
+          if (id.includes("/pdfjs-dist/")) return "pdfjs";
+          if (id.includes("/three/")) return "three";
+          if (id.includes("/svgedit/")) return "svgedit";
+
           // Monaco Editor — split into core + workers to avoid one giant chunk
           if (id.includes("monaco-editor/esm/vs/editor/editor.worker"))
             return "monaco-worker-editor";

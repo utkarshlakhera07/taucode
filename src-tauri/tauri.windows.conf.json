@@ -4,7 +4,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "TauCode",
+        "title": "AeroCode",
         "decorations": false,
         "transparent": true,
         "visible": false,

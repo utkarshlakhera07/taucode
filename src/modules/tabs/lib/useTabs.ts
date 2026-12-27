@@ -116,6 +116,8 @@ export type SettingsTabId =
   | "shortcuts"
   | "runners"
   | "ai"
+  | "api-keys"
+  | "companion"
   | "extensions";
 
 export type SettingsTab = TabBase & {

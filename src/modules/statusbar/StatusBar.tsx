@@ -1,6 +1,7 @@
 // Copyright 2026 Crynta
 // Modified in 2026 by christianvanin
 
+import { BrowserLauncherPopover } from "@/modules/browser";
 import { LspStatusPill } from "@/modules/lsp";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { CwdBreadcrumb } from "./CwdBreadcrumb";
@@ -32,6 +33,7 @@ export function StatusBar({
       <div className="flex shrink-0 items-center gap-2.5">
         <DiagnosticsBadge filePath={filePath ?? null} />
         <LspStatusPill filePath={filePath ?? null} />
+        <BrowserLauncherPopover />
         <RuntimeStatsPill />
       </div>
     </footer>

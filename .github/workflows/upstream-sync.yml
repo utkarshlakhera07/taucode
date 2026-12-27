@@ -1,0 +1,109 @@
+name: Upstream Sync (christianvanin/taucode)
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fetch upstream and open non-destructive sync PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/christianvanin/taucode.git || git remote set-url upstream https://github.com/christianvanin/taucode.git
+          git fetch upstream main
+
+          COMMIT_COUNT="$(git rev-list --count HEAD..upstream/main)"
+          if [ "$COMMIT_COUNT" -eq 0 ]; then
+            echo "Already up to date with christianvanin/taucode main."
+            exit 0
+          fi
+
+          SYNC_DATE="$(date -u +%Y-%m-%d)"
+          BRANCH_NAME="sync/upstream-${SYNC_DATE}"
+          if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
+            BRANCH_NAME="sync/upstream-${SYNC_DATE}-${GITHUB_RUN_NUMBER}"
+          fi
+
+          git checkout -b "$BRANCH_NAME"
+
+          UPSTREAM_LOG="$(git log --oneline -n 30 HEAD..upstream/main)"
+          HAS_CONFLICTS=false
+          CONFLICT_FILES=""
+
+          if git merge --no-commit --no-ff upstream/main; then
+            git commit -m "chore(sync): merge upstream christianvanin/taucode main (${SYNC_DATE})"
+          else
+            HAS_CONFLICTS=true
+            CONFLICT_FILES="$(git diff --name-only --diff-filter=U || true)"
+            git merge --abort || true
+            git commit --allow-empty -m "chore(sync): upstream christianvanin/taucode sync (${SYNC_DATE}) - conflicts require manual resolution"
+          fi
+
+          git push origin "$BRANCH_NAME"
+
+          PR_BODY_FILE="$(mktemp)"
+          {
+            echo "## Upstream Sync: \`christianvanin/taucode\` (${SYNC_DATE})"
+            echo ""
+            echo "Non-destructive sync PR from \`https://github.com/christianvanin/taucode.git\` (\`main\`)."
+            echo "This workflow never force-pushes or overwrites \`main\`."
+            echo ""
+            echo "### Upstream Commits (${COMMIT_COUNT} new)"
+            echo '```'
+            echo "$UPSTREAM_LOG"
+            echo '```'
+            echo ""
+            if [ "$HAS_CONFLICTS" = "true" ]; then
+              echo "### Merge Conflicts Detected"
+              echo "Automatic merge hit conflicts and was aborted cleanly so CI remains reviewable. Resolve locally with:"
+              echo '```bash'
+              echo "git fetch origin ${BRANCH_NAME}"
+              echo "git checkout ${BRANCH_NAME}"
+              echo "git remote add upstream https://github.com/christianvanin/taucode.git || true"
+              echo "git fetch upstream main && git merge upstream/main"
+              echo '```'
+              echo ""
+              echo "Conflicting files:"
+              while IFS= read -r f; do
+                [ -n "$f" ] && echo "- \`$f\`"
+              done <<< "$CONFLICT_FILES"
+            else
+              echo "### Clean Merge"
+              echo "Upstream changes merged cleanly into \`${BRANCH_NAME}\`."
+            fi
+            echo ""
+            echo "### AeroCode Customization Checklist"
+            echo "Ensure upstream changes do not overwrite AeroCode features:"
+            echo "- \`src-tauri/tauri.conf.json\` (AeroCode branding, \`minimumSystemVersion: 12.0\`, \`utkarshlakhera07/taucode\` updater)"
+            echo "- \`src-tauri/src/modules/browser.rs\`, \`api_profiles.rs\`, \`custom_chat.rs\`, \`companion_server.rs\`"
+            echo "- \`src/lib/useZoom.ts\`, \`src/lib/fonts.ts\`, \`src/modules/antigravity/SideArtifactPanel.tsx\`"
+            echo "- \`android-companion/\` and \`.github/workflows/\`"
+          } > "$PR_BODY_FILE"
+
+          gh pr create \
+            --repo "${{ github.repository }}" \
+            --base main \
+            --head "$BRANCH_NAME" \
+            --title "chore(sync): upstream christianvanin/taucode (${SYNC_DATE})" \
+            --body-file "$PR_BODY_FILE"

@@ -156,6 +156,12 @@ export type Preferences = {
   lspActivation: Record<string, LspActivation>;
   lspCustomServers: LspCustomServer[];
   tauCodeTemplates: Record<string, { compileSh: string; compileBat: string; runSh: string; runBat: string; }>;
+  uiFontId: string;
+  codeFontId: string;
+  chatFontSize: number;
+  lowRamMode: boolean;
+  lowGpuMode: boolean;
+  backendAutoSleepMinutes: number;
 };
 
 export type EditorFormatter =
@@ -221,6 +227,19 @@ const KEY_EDITOR_CUSTOM_FORMAT_COMMAND = "editorCustomFormatCommand";
 const KEY_LSP_ACTIVATION = "lspActivation";
 const KEY_LSP_CUSTOM_SERVERS = "lspCustomServers";
 const KEY_TAU_CODE_TEMPLATES = "tauCodeTemplates";
+const KEY_UI_FONT_ID = "uiFontId";
+const KEY_CODE_FONT_ID = "codeFontId";
+const KEY_CHAT_FONT_SIZE = "chatFontSize";
+const KEY_LOW_RAM_MODE = "lowRamMode";
+const KEY_LOW_GPU_MODE = "lowGpuMode";
+const KEY_BACKEND_AUTO_SLEEP_MINUTES = "backendAutoSleepMinutes";
+
+export const UI_FONT_ID_DEFAULT = "inter";
+export const CODE_FONT_ID_DEFAULT = "jetbrains-mono";
+export const CHAT_FONT_SIZE_DEFAULT = 14;
+export const CHAT_FONT_SIZE_MIN = 12;
+export const CHAT_FONT_SIZE_MAX = 20;
+export const BACKEND_AUTO_SLEEP_PRESETS = [0, 10, 15, 30] as const;
 
 export const TERMINAL_FONT_SIZE_DEFAULT = 14;
 export const TERMINAL_FONT_SIZE_MIN = 8;
@@ -245,7 +264,7 @@ export const TERMINAL_SCROLLBACK_PRESETS = [
 ] as const;
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  theme: "system",
+  theme: "dark",
   language: DEFAULT_LANGUAGE,
   themeId: DEFAULT_THEME_ID,
   backgroundKind: "none",
@@ -282,6 +301,12 @@ export const DEFAULT_PREFERENCES: Preferences = {
   lspActivation: {},
   lspCustomServers: [],
   tauCodeTemplates: {},
+  uiFontId: UI_FONT_ID_DEFAULT,
+  codeFontId: CODE_FONT_ID_DEFAULT,
+  chatFontSize: CHAT_FONT_SIZE_DEFAULT,
+  lowRamMode: false,
+  lowGpuMode: false,
+  backendAutoSleepMinutes: 0,
 };
 
 const store = new LazyStore(STORE_PATH, { defaults: {}, autoSave: 200 });
@@ -411,6 +436,19 @@ export async function loadPreferences(): Promise<Preferences> {
     tauCodeTemplates:
       get<Record<string, { compileSh: string; compileBat: string; runSh: string; runBat: string; }>>(KEY_TAU_CODE_TEMPLATES) ??
       DEFAULT_PREFERENCES.tauCodeTemplates,
+    uiFontId: get<string>(KEY_UI_FONT_ID) ?? DEFAULT_PREFERENCES.uiFontId,
+    codeFontId: get<string>(KEY_CODE_FONT_ID) ?? DEFAULT_PREFERENCES.codeFontId,
+    chatFontSize: clampChatFontSize(
+      get<number>(KEY_CHAT_FONT_SIZE) ?? DEFAULT_PREFERENCES.chatFontSize,
+    ),
+    lowRamMode:
+      get<boolean>(KEY_LOW_RAM_MODE) ?? DEFAULT_PREFERENCES.lowRamMode,
+    lowGpuMode:
+      get<boolean>(KEY_LOW_GPU_MODE) ?? DEFAULT_PREFERENCES.lowGpuMode,
+    backendAutoSleepMinutes: clampBackendAutoSleepMinutes(
+      get<number>(KEY_BACKEND_AUTO_SLEEP_MINUTES) ??
+        DEFAULT_PREFERENCES.backendAutoSleepMinutes,
+    ),
   };
 }
 
@@ -644,6 +682,46 @@ export async function setTauCodeTemplates(
   await writePref(KEY_TAU_CODE_TEMPLATES, value);
 }
 
+export function clampChatFontSize(value: number): number {
+  if (!Number.isFinite(value)) return CHAT_FONT_SIZE_DEFAULT;
+  return Math.min(
+    CHAT_FONT_SIZE_MAX,
+    Math.max(CHAT_FONT_SIZE_MIN, Math.round(value)),
+  );
+}
+
+export function clampBackendAutoSleepMinutes(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(240, Math.round(value));
+}
+
+export async function setUiFontId(value: string): Promise<void> {
+  await writePref(KEY_UI_FONT_ID, value.trim() || UI_FONT_ID_DEFAULT);
+}
+
+export async function setCodeFontId(value: string): Promise<void> {
+  await writePref(KEY_CODE_FONT_ID, value.trim() || CODE_FONT_ID_DEFAULT);
+}
+
+export async function setChatFontSize(value: number): Promise<void> {
+  await writePref(KEY_CHAT_FONT_SIZE, clampChatFontSize(value));
+}
+
+export async function setLowRamMode(value: boolean): Promise<void> {
+  await writePref(KEY_LOW_RAM_MODE, Boolean(value));
+}
+
+export async function setLowGpuMode(value: boolean): Promise<void> {
+  await writePref(KEY_LOW_GPU_MODE, Boolean(value));
+}
+
+export async function setBackendAutoSleepMinutes(value: number): Promise<void> {
+  await writePref(
+    KEY_BACKEND_AUTO_SLEEP_MINUTES,
+    clampBackendAutoSleepMinutes(value),
+  );
+}
+
 export type PrefKey = keyof Preferences;
 
 /** Subscribe to changes from any window (settings → main). */
@@ -688,6 +766,12 @@ export async function onPreferencesChange(
     [KEY_LSP_ACTIVATION]: "lspActivation",
     [KEY_LSP_CUSTOM_SERVERS]: "lspCustomServers",
     [KEY_TAU_CODE_TEMPLATES]: "tauCodeTemplates",
+    [KEY_UI_FONT_ID]: "uiFontId",
+    [KEY_CODE_FONT_ID]: "codeFontId",
+    [KEY_CHAT_FONT_SIZE]: "chatFontSize",
+    [KEY_LOW_RAM_MODE]: "lowRamMode",
+    [KEY_LOW_GPU_MODE]: "lowGpuMode",
+    [KEY_BACKEND_AUTO_SLEEP_MINUTES]: "backendAutoSleepMinutes",
   };
   const unsubLocal = await store.onChange<unknown>((key, value) => {
     const mapped = map[key];

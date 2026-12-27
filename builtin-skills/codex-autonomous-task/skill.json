@@ -1,0 +1,7 @@
+{
+  "name": "codex-autonomous-task",
+  "version": "1.0.0",
+  "folder": "Built-in",
+  "description": "Autonomous parallel file/symbol discovery and incremental build-test-fix loop for AeroCode.",
+  "scripts": {}
+}

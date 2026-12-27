@@ -2,6 +2,7 @@
 // Licensed under the GNU GPLv3 (see LICENSE).
 
 import { ensureMonoFontsLoaded } from "@/lib/fonts";
+import { isNativeWebviewZoomActive } from "@/lib/useZoom";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { useOverlayStore } from "@/modules/extensions/overlayStore";
 import { invoke } from "@tauri-apps/api/core";
@@ -691,7 +692,10 @@ export function useTerminalSession({
   const fontSize = usePreferencesStore((p) => p.terminalFontSize);
   const zoomLevel = usePreferencesStore((p) => p.zoomLevel);
   useEffect(() => {
-    applyFontSize(Math.max(4, Math.round(fontSize * zoomLevel)));
+    const next = isNativeWebviewZoomActive()
+      ? fontSize
+      : Math.max(4, Math.round(fontSize * zoomLevel));
+    applyFontSize(next);
   }, [fontSize, zoomLevel]);
 
   const fontFamily = usePreferencesStore((p) => p.terminalFontFamily);

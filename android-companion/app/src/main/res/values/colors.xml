@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian_bg">#FF0D0D0F</color>
+    <color name="obsidian_surface">#FF16161A</color>
+    <color name="obsidian_accent">#FF60A5FA</color>
+</resources>

@@ -4,8 +4,8 @@
 pub mod modules;
 
 use modules::{
-    antigravity, builtin_skills, extensions, fs, git, history, lsp, pty, runtime_stats, secrets,
-    shell, workspace,
+    antigravity, api_profiles, browser, builtin_skills, companion_server, custom_chat, extensions,
+    fs, git, history, lsp, pty, runtime_stats, secrets, shell, workspace,
 };
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -203,6 +203,8 @@ pub fn run() {
         .manage(LaunchDir(Mutex::new(cli_dir)))
         .manage(LaunchFiles(Mutex::new(launch.files)))
         .manage(antigravity::BackendProcess(Mutex::new(antigravity::BackendState::default())))
+        .manage(companion_server::CompanionState::default())
+        .manage(custom_chat::CustomChatState::default())
         .invoke_handler(tauri::generate_handler![
             pty::pty_open,
             pty::pty_write,
@@ -321,6 +323,23 @@ pub fn run() {
             probe_port,
             builtin_skills::sync_builtin_skills_command,
             runtime_stats::get_runtime_stats,
+            runtime_stats::set_low_gpu_flag,
+            api_profiles::api_profiles_list,
+            api_profiles::api_profiles_upsert,
+            api_profiles::api_profiles_delete,
+            api_profiles::api_profiles_set_active,
+            api_profiles::api_profiles_test,
+            browser::browser_open,
+            browser::browser_navigate,
+            browser::browser_close,
+            browser::browser_status,
+            companion_server::companion_status,
+            companion_server::companion_start,
+            companion_server::companion_stop,
+            companion_server::companion_regenerate_token,
+            companion_server::companion_get_pairing_uri,
+            custom_chat::custom_chat_send,
+            custom_chat::custom_chat_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -329,6 +348,9 @@ pub fn run() {
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.
                 tauri::RunEvent::Exit => {
+                    if let Some(state) = app.try_state::<companion_server::CompanionState>() {
+                        state.stop_sync();
+                    }
                     if let Some(state) = app.try_state::<lsp::LspState>() {
                         state.kill_all();
                     }
