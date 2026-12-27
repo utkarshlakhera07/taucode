@@ -1,15 +1,17 @@
 <div align="center">
   <img src="docs/assets/images/logo.png" alt="TauCode" width="92" height="92" />
-  <h1>TauCode</h1>
+  <h1>TauCode Lite</h1>
   <p>
-    Desktop code editor built with Tauri 2, Rust, and Monaco — using the OS native webview instead of bundling Chromium.
+    Lightweight <strong>Tauri 2 + Rust + Monaco</strong> desktop code editor for Antigravity — built for low-RAM PCs (4 GB–8 GB) with live RAM monitoring, read-only local usage stats, and one-click Windows CI builds.
   </p>
   <p>
-    <a href="https://github.com/christianvanin/taucode/releases">Releases</a>
+    <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-windows.yml">Windows Build (CI)</a>
+    ·
+    <a href="https://github.com/christianvanin/taucode">Upstream TauCode</a>
     ·
     <a href="docs/README.md">Documentation</a>
     ·
-    <a href="LICENSE">License</a>
+    <a href="LICENSE">GPL-3.0 License</a>
   </p>
 </div>
 
@@ -17,11 +19,22 @@
   <img src="docs/assets/images/image.png" alt="TauCode workspace preview" width="100%" />
 </p>
 
+## What this fork adds (vs. upstream TauCode)
+
+This repository is a GPL-3.0-only fork of [christianvanin/taucode](https://github.com/christianvanin/taucode) (originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai)), focused on **low-RAM observability and zero-risk official Antigravity usage**:
+
+- **Live Runtime & Memory StatusBar Pill (`RuntimeStatsPill`)** — compact `RAM <MB>` indicator with green/amber/red system load dot, polling gently (30s closed, 5s open) so it adds virtually zero idle overhead.
+- **System RAM, Host RSS & Backend Breakdown** — pure-Rust `runtime_stats` module using Win32 `GlobalMemoryStatusEx` / Linux `/proc/meminfo` and TauCode's existing `rss_bytes()` helper (**zero new Rust crates added**).
+- **Read-Only Local Brain History Stats** — shows local conversation count, file count, stored disk size, and last active time under `~/.gemini/antigravity/brain` (bounded non-symlink scan).
+- **Quick Low-RAM Controls** — one-click **Trim RAM** (`EmptyWorkingSet` on Windows) and **Stop Backend** right from the status bar popover.
+- **ToS-Safe by Design** — strictly official single-account mode; **no reverse proxy, no OAuth token handling, no account rotation**.
+- **Ready-to-Run Windows CI Installer** — `.github/workflows/build-windows.yml` type-checks, runs Rust unit tests, and builds unsigned Windows `.exe` / `.msi` installers on GitHub Actions (`windows-latest`) so you don't need MSVC/Rust installed locally or >4 GB RAM to compile.
+
 ## Why TauCode
 
 Electron-based IDEs bundle a full Chromium instance per app, which slows down cold startup and keeps memory high. On Windows with an open workspace, the official Antigravity IDE sits around **1.58 GB private memory (~2.24 GB working set)** across 14 processes. TauCode runs on [Tauri 2](https://tauri.app) and a native Rust backend (`WebView2` on Windows, `WebKit` on macOS and Linux) — it starts up noticeably faster, uses **~62 MB** for the Rust core, and sits around **870 MB private (~1.21 GB working set)** for the full app with WebView2 and an active terminal, roughly **45% less RAM** in practice.
 
-Originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai).
+Forked from [christianvanin/taucode](https://github.com/christianvanin/taucode) (originally [crynta/terax-ai](https://github.com/crynta/terax-ai)).
 
 ---
 

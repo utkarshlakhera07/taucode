@@ -13,3 +13,4 @@ pub mod workspace;
 pub mod antigravity;
 pub mod extensions;
 pub mod builtin_skills;
+pub mod runtime_stats;

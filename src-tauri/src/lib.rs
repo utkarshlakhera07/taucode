@@ -4,7 +4,8 @@
 pub mod modules;
 
 use modules::{
-    antigravity, builtin_skills, extensions, fs, git, history, lsp, pty, secrets, shell, workspace,
+    antigravity, builtin_skills, extensions, fs, git, history, lsp, pty, runtime_stats, secrets,
+    shell, workspace,
 };
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -319,6 +320,7 @@ pub fn run() {
             trim_process_memory,
             probe_port,
             builtin_skills::sync_builtin_skills_command,
+            runtime_stats::get_runtime_stats,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
