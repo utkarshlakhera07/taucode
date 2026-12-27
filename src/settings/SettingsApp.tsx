@@ -210,7 +210,7 @@ export function SettingsApp({ tab }: { tab?: AppSettingsTab }) {
       {
         id: "companion",
         label: "Companion",
-        icon: SmartPhone01Icon,
+        icon: Globe02Icon,
         component: CompanionSection,
       },
     ],

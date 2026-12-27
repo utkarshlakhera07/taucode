@@ -371,10 +371,10 @@ function AntigravityPaneComponent({
   }, [iframeLoaded, pushShellConfig]);
 
   useEffect(() => {
-    if (variant === "tab" && !targetRoute) {
+    if (_variant === "tab" && !targetRoute) {
       openAntigravityTabHook();
     }
-  }, [variant, targetRoute]);
+  }, [_variant, targetRoute]);
 
   const onOpenSettingsRef = useRef(onOpenSettings);
   useEffect(() => {
