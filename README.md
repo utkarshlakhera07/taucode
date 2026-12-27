@@ -5,7 +5,11 @@
     Lightweight <strong>Tauri 2 + Rust + Monaco</strong> desktop code editor for Antigravity — built for low-RAM PCs (4 GB–8 GB) with live RAM monitoring, read-only local usage stats, and one-click Windows CI builds.
   </p>
   <p>
-    <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-windows.yml">Windows Build (CI)</a>
+    <a href="https://github.com/utkarshlakhera07/taucode/releases">Downloads (Releases)</a>
+    ·
+    <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-windows.yml">Windows CI</a>
+    ·
+    <a href="https://github.com/utkarshlakhera07/taucode/actions/workflows/build-macos-intel.yml">Intel Mac CI</a>
     ·
     <a href="https://github.com/christianvanin/taucode">Upstream TauCode</a>
     ·
@@ -24,11 +28,15 @@
 This repository is a GPL-3.0-only fork of [christianvanin/taucode](https://github.com/christianvanin/taucode) (originally forked from [crynta/terax-ai](https://github.com/crynta/terax-ai)), focused on **low-RAM observability and zero-risk official Antigravity usage**:
 
 - **Live Runtime & Memory StatusBar Pill (`RuntimeStatsPill`)** — compact `RAM <MB>` indicator with green/amber/red system load dot, polling gently (30s closed, 5s open) so it adds virtually zero idle overhead.
-- **System RAM, Host RSS & Backend Breakdown** — pure-Rust `runtime_stats` module using Win32 `GlobalMemoryStatusEx` / Linux `/proc/meminfo` and TauCode's existing `rss_bytes()` helper (**zero new Rust crates added**).
+- **System RAM, Host RSS & Backend Breakdown** — pure-Rust `runtime_stats` module using Win32 `GlobalMemoryStatusEx` (Windows), `sysctl`/`vm_stat` (macOS), and `/proc/meminfo` (Linux), reusing TauCode's existing `rss_bytes()` helper (**zero new Rust crates added**).
 - **Read-Only Local Brain History Stats** — shows local conversation count, file count, stored disk size, and last active time under `~/.gemini/antigravity/brain` (bounded non-symlink scan).
-- **Quick Low-RAM Controls** — one-click **Trim RAM** (`EmptyWorkingSet` on Windows) and **Stop Backend** right from the status bar popover.
+- **Quick Low-RAM Controls** — one-click **Trim RAM** (`EmptyWorkingSet`, shown on Windows) and **Stop Backend** right from the status bar popover.
 - **ToS-Safe by Design** — strictly official single-account mode; **no reverse proxy, no OAuth token handling, no account rotation**.
-- **Ready-to-Run Windows CI Installer** — `.github/workflows/build-windows.yml` type-checks, runs Rust unit tests, and builds unsigned Windows `.exe` / `.msi` installers on GitHub Actions (`windows-latest`) so you don't need MSVC/Rust installed locally or >4 GB RAM to compile.
+- **Cloud CI Builds (Windows x64 + Intel Mac `x86_64`)** — `.github/workflows/build-windows.yml` (`.exe`/`.msi`) and `.github/workflows/build-macos-intel.yml` (`.dmg`, **macOS 12+ compatible** for older Intel Macs like Mac mini 2014!) compile & test on GitHub Actions so 4 GB RAM machines never OOM.
+
+> **Install notes (unsigned CI builds):**
+> - **Windows:** SmartScreen warning → **More info → Run anyway**.
+> - **Intel Mac (`x86_64`):** Drag `TauCode.app` to Applications, then if macOS says it cannot be verified run: `xattr -cr /Applications/TauCode.app`
 
 ## Why TauCode
 

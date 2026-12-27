@@ -70,9 +70,114 @@ fn read_system_memory() -> SystemMemory {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+#[cfg(target_os = "macos")]
+fn read_system_memory() -> SystemMemory {
+    use std::process::Command;
+
+    let total_bytes = Command::new("sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .ok()
+        .and_then(|o| o.status.success().then_some(o.stdout))
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+
+    let vm_stat_text = Command::new("vm_stat")
+        .output()
+        .ok()
+        .and_then(|o| o.status.success().then_some(o.stdout))
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+
+    let mut mem = SystemMemory {
+        total_bytes,
+        available_bytes: None,
+        load_pct: None,
+    };
+
+    if let Some(text) = vm_stat_text {
+        let parsed = parse_macos_vm_stat(&text, total_bytes);
+        mem.available_bytes = parsed.available_bytes;
+        mem.load_pct = parsed.load_pct;
+    }
+
+    mem
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 fn read_system_memory() -> SystemMemory {
     SystemMemory::default()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_macos_vm_stat(content: &str, total_bytes: Option<u64>) -> SystemMemory {
+    let mut page_size: u64 = 4096;
+    let mut free_pages: u64 = 0;
+    let mut inactive_pages: u64 = 0;
+    let mut speculative_pages: u64 = 0;
+    let mut saw_page_metric = false;
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if let Some(idx) = trimmed.find("page size of ") {
+            let after = &trimmed[idx + "page size of ".len()..];
+            if let Some(num_str) = after.split_whitespace().next() {
+                if let Ok(sz) = num_str.parse::<u64>() {
+                    if sz > 0 {
+                        page_size = sz;
+                    }
+                }
+            }
+            continue;
+        }
+        let Some((key, raw_val)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let digits = raw_val.trim().trim_end_matches('.');
+        let Ok(pages) = digits.parse::<u64>() else {
+            continue;
+        };
+        match key.trim() {
+            "Pages free" => {
+                free_pages = pages;
+                saw_page_metric = true;
+            }
+            "Pages inactive" => {
+                inactive_pages = pages;
+                saw_page_metric = true;
+            }
+            "Pages speculative" => {
+                speculative_pages = pages;
+                saw_page_metric = true;
+            }
+            _ => {}
+        }
+    }
+
+    let available_bytes = saw_page_metric.then(|| {
+        free_pages
+            .saturating_add(inactive_pages)
+            .saturating_add(speculative_pages)
+            .saturating_mul(page_size)
+    });
+
+    let available_bytes = match (total_bytes, available_bytes) {
+        (Some(total), Some(avail)) => Some(avail.min(total)),
+        (_, avail) => avail,
+    };
+
+    let load_pct = match (total_bytes, available_bytes) {
+        (Some(total), Some(avail)) if total > 0 => {
+            let used = total.saturating_sub(avail);
+            Some(((used as f64 / total as f64) * 100.0).round() as u32)
+        }
+        _ => None,
+    };
+
+    SystemMemory {
+        total_bytes,
+        available_bytes,
+        load_pct,
+    }
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -252,6 +357,23 @@ pub async fn get_runtime_stats(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_macos_vm_stat_extracts_available_and_load() {
+        let sample = "\
+Mach Virtual Memory Statistics: (page size of 4096 bytes)
+Pages free:                               100000.
+Pages active:                             500000.
+Pages inactive:                           150000.
+Pages speculative:                         12144.
+";
+        let total = 4_294_967_296_u64; // 4 GiB
+        let mem = parse_macos_vm_stat(sample, Some(total));
+        let expected_avail = (100_000 + 150_000 + 12_144) * 4096;
+        assert_eq!(mem.total_bytes, Some(total));
+        assert_eq!(mem.available_bytes, Some(expected_avail));
+        assert_eq!(mem.load_pct, Some(75));
+    }
 
     #[test]
     fn parse_proc_meminfo_extracts_totals_and_load() {

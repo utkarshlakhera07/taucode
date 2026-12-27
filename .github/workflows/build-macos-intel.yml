@@ -1,0 +1,65 @@
+name: Build Intel Mac Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-intel:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Setup Rust stable (x86_64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check frontend
+        run: pnpm check-types
+
+      - name: Run Rust unit tests (runtime_stats)
+        run: cargo test --manifest-path src-tauri/Cargo.toml runtime_stats
+
+      - name: Build Intel Mac app (.dmg + .app, macOS 12+)
+        shell: bash
+        run: pnpm tauri build --target x86_64-apple-darwin --bundles dmg,app --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"minimumSystemVersion":"12.0"}}}'
+
+      - name: Package .dmg and zipped .app
+        shell: bash
+        run: |
+          mkdir -p dist-macos-intel
+          cp src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg dist-macos-intel/
+          ls -lh dist-macos-intel/
+
+      - name: Upload Intel Mac installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: taucode-macos-intel-dmg
+          path: dist-macos-intel/*.dmg
+          if-no-files-found: error

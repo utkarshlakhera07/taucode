@@ -51,6 +51,10 @@ interface AntigravityStatus {
   executable_path: string | null;
 }
 
+const IS_WINDOWS =
+  typeof navigator !== "undefined" &&
+  /Win/i.test(navigator.platform || navigator.userAgent);
+
 const CLOSED_POLL_MS = 30_000;
 const OPEN_POLL_MS = 5_000;
 
@@ -292,29 +296,33 @@ export function RuntimeStatsPill() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 border-t border-border/60 pt-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 flex-1 text-[11px]"
-            onClick={() => void handleTrimMemory()}
-            disabled={busy}
-          >
-            Trim RAM
-          </Button>
-          {stats?.backend_running ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 flex-1 gap-1 text-[11px] text-destructive hover:text-destructive"
-              onClick={() => void handleStopBackend()}
-              disabled={busy}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2} />
-              Stop Backend
-            </Button>
-          ) : null}
-        </div>
+        {(IS_WINDOWS || stats?.backend_running) ? (
+          <div className="flex items-center gap-1.5 border-t border-border/60 pt-2.5">
+            {IS_WINDOWS ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 flex-1 text-[11px]"
+                onClick={() => void handleTrimMemory()}
+                disabled={busy}
+              >
+                Trim RAM
+              </Button>
+            ) : null}
+            {stats?.backend_running ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 flex-1 gap-1 text-[11px] text-destructive hover:text-destructive"
+                onClick={() => void handleStopBackend()}
+                disabled={busy}
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2} />
+                Stop Backend
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
 
         <p className="text-[10px] leading-snug text-muted-foreground">
           Read-only local stats · Official single-account mode (no proxy or
