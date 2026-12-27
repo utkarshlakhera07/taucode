@@ -4,7 +4,7 @@
 pub mod downloader;
 mod env;
 mod framing;
-mod rss;
+pub mod rss;
 mod session;
 
 use std::collections::HashMap;
