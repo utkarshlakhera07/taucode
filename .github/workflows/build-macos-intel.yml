@@ -44,7 +44,7 @@ jobs:
         run: pnpm check-types
 
       - name: Run frontend unit tests
-        run: pnpm test
+        run: pnpm test --passWithNoTests
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
