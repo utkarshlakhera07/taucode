@@ -144,7 +144,7 @@ async fn ensure_pairing_token(
                     return Ok(existing.clone());
                 }
             }
-        }
+        };
     }
 
     if let Some(stored) = secrets_get(
